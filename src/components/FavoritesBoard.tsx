@@ -8,9 +8,9 @@ import { favKey, useFavorites, type Favorite } from "@/lib/client/favorites";
 import { REFRESH_MS, useBoard, type CardResult } from "@/lib/client/board";
 import { useNow } from "@/lib/client/now";
 import { cardTier, groupArrivals, liveEta, orderCards, type ArrivalGroup } from "@/lib/transit/board";
-import { formatEta, IMMINENT_SEC, type Tier } from "@/lib/transit/eta";
-import type { Arrival } from "@/lib/transit/types";
+import { IMMINENT_SEC, type Tier } from "@/lib/transit/eta";
 import { LineBadge } from "@/components/LineBadge";
+import { RouteChip, Tags, etaText } from "@/components/ArrivalBits";
 import { useToast } from "@/components/Toast";
 
 interface Card {
@@ -162,30 +162,6 @@ function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: nu
   );
 }
 
-/** Route chip: subway line badge or a coloured bus route number. */
-function RouteChip({ g, size = "sm" }: { g: ArrivalGroup; size?: "sm" | "md" }) {
-  if (g.mode === "subway") return <LineBadge id={g.lineId} size={size} />;
-  return (
-    <span
-      className={`inline-grid shrink-0 place-items-center rounded-md px-1.5 font-extrabold tabular-nums leading-none text-white ${size === "md" ? "h-6 text-[13px]" : "h-5 text-[11px]"}`}
-      style={{ backgroundColor: g.lineColor }}
-    >
-      {g.line}
-    </span>
-  );
-}
-
-function Tags({ a }: { a: Arrival }) {
-  return (
-    <>
-      {a.express && <span className="rounded bg-surface-2 px-1 text-[10px] font-bold text-fg">급행</span>}
-      {a.isLast && <span className="rounded border border-accent/60 px-1 text-[10px] font-bold text-accent">막차</span>}
-    </>
-  );
-}
-
-const etaText = (a: Arrival, elapsed: number) => formatEta({ ...a, etaSec: liveEta(a, elapsed) });
-
 function Hero({ g, elapsed }: { g: ArrivalGroup; elapsed: number }) {
   const a = g.next[0];
   const left = liveEta(a, elapsed);
@@ -205,13 +181,14 @@ function Hero({ g, elapsed }: { g: ArrivalGroup; elapsed: number }) {
         {g.next[1] && <p className="pb-1 text-sm text-muted">다음 <span className="font-bold text-fg tabular-nums">{etaText(g.next[1], elapsed)}</span></p>}
       </div>
       {/* Approach track: the dot slides toward the station as the countdown runs */}
-      <div className="relative mt-4 h-2 rounded-full bg-surface-2" aria-hidden>
+      <div className="relative mx-2 mt-4 h-2 rounded-full bg-surface-2" aria-hidden>
         <div className="absolute inset-y-0 left-0 rounded-full bg-accent/30 transition-[width] duration-1000 ease-linear" style={{ width: `${progress * 100}%` }} />
+        <span className="absolute left-full top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-surface" />
+        {/* the vehicle dot is drawn after the station so it sits on top when it arrives */}
         <div
           className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-surface bg-accent shadow-glow transition-[left] duration-1000 ease-linear"
           style={{ left: `${progress * 100}%` }}
         />
-        <span className="absolute -top-1 right-0 size-4 rounded-full border-2 border-accent bg-surface" />
       </div>
       <p className="mt-2 truncate text-xs text-muted">{a.message}</p>
     </motion.div>

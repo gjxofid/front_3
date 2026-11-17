@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import { Star, Search, MapPin, Settings } from "lucide-react";
@@ -12,9 +13,24 @@ const TABS = [
   { href: "/settings", label: "설정", Icon: Settings },
 ];
 
+/**
+ * The current path is URL data, which isn't known when a dynamic route's shell is prerendered
+ * (/station/[id]). So the bar renders without a highlight first, then highlights in the browser.
+ */
 export function TabBar() {
-  const path = usePathname();
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  return (
+    <Suspense fallback={<Nav path={null} />}>
+      <ActiveNav />
+    </Suspense>
+  );
+}
+
+function ActiveNav() {
+  return <Nav path={usePathname()} />;
+}
+
+function Nav({ path }: { path: string | null }) {
+  const active = (href: string) => path !== null && (href === "/" ? path === "/" : path.startsWith(href));
 
   return (
     <nav
