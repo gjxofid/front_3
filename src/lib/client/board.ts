@@ -46,7 +46,9 @@ export function useBoard(list: Favorite[]) {
     enabled: list.length > 0,
     refetchInterval: REFRESH_MS,
     // coming back from the background: refresh right away, however recent the last fetch looks
-    refetchOnWindowFocus: "always",
+    // Back in the app: fetch right away, unless we fetched under 10 s ago (quick app switching
+    // would only re-download the same data and reset the countdown).
+    refetchOnWindowFocus: (q) => (Date.now() - q.state.dataUpdatedAt > 10_000 ? "always" : false),
     placeholderData: keepPreviousData,
     retry: false,
   });

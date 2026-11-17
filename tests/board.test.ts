@@ -96,3 +96,10 @@ describe("pinned direction", () => {
     expect(pinKey({ mode: "bus", lineId: "100100412", direction: "인천공항 방면" })).toBe("bus:100100412");
   });
 });
+
+describe("subway countdown speed", () => {
+  it("counts exact subway times down at 1/4 speed, bus times in real seconds", () => {
+    expect(liveEta({ etaSec: 100, status: "approaching", etaSource: "exact", mode: "subway" }, 40)).toBe(90);
+    expect(liveEta({ etaSec: 100, status: "approaching", etaSource: "exact", mode: "bus" }, 40)).toBe(60);
+  });
+});

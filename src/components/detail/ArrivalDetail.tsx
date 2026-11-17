@@ -39,7 +39,9 @@ export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string
     },
     enabled: kind === "bus" ? /^\d{5}$/.test(id) : !!station,
     refetchInterval: REFRESH_MS,
-    refetchOnWindowFocus: "always",
+    // Back in the app: fetch right away, unless we fetched under 10 s ago (quick app switching
+    // would only re-download the same data and reset the countdown).
+    refetchOnWindowFocus: (q) => (Date.now() - q.state.dataUpdatedAt > 10_000 ? "always" : false),
     retry: false,
   });
   const groups = useMemo(() => groupArrivals(q.data?.arrivals ?? []), [q.data]);
