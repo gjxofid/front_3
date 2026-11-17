@@ -20,6 +20,7 @@
   --soon: #2f6bff;        /* arriving within 10 minutes */
   --soon-soft: #e8efff;
   --shadow: 0 1px 2px rgb(15 17 21 / 0.06), 0 8px 24px rgb(15 17 21 / 0.06);
+  --glow: 0 10px 30px -8px rgb(255 77 46 / 0.35);
   color-scheme: light;
 }
 
@@ -35,6 +36,7 @@
   --soon: #6b95ff;
   --soon-soft: #142347;
   --shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px rgb(0 0 0 / 0.5);
+  --glow: 0 0 0 1px rgb(255 106 77 / 0.25), 0 16px 48px -8px rgb(255 106 77 / 0.45);
   color-scheme: dark;
 }
 
@@ -51,6 +53,7 @@
   --color-soon: var(--soon);
   --color-soon-soft: var(--soon-soft);
   --shadow-card: var(--shadow);
+  --shadow-glow: var(--glow);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 

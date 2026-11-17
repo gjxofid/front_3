@@ -59,5 +59,11 @@ export function useFavorites() {
     return true;
   }, []);
   const remove = useCallback((f: Pick<Favorite, "kind" | "id">) => write(read().filter((x) => favKey(x) !== favKey(f))), []);
-  return { list, has, toggle, remove, max: MAX };
+  /** Put a removed favourite back where it was (undo). */
+  const restore = useCallback((f: Favorite, index: number) => {
+    const cur = read().filter((x) => favKey(x) !== favKey(f));
+    if (cur.length >= MAX) return;
+    write([...cur.slice(0, index), f, ...cur.slice(index)]);
+  }, []);
+  return { list, has, toggle, remove, restore, max: MAX };
 }
