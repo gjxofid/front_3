@@ -24,7 +24,10 @@ async function getText(url: string): Promise<string> {
   let res: Response;
   try {
     res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  } catch {
+  } catch (err) {
+    // Log the real cause (timeout, reset, DNS…) to the server log; the key is in the query string, so log the host only.
+    const e = err as Error & { cause?: { code?: string } };
+    console.error("[transit] fetch failed", new URL(url).host, e.name, e.cause?.code ?? e.message);
     throw new SourceError("UPSTREAM", "교통 정보 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
   const body = await res.text();
