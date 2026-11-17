@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: { default: "곧와 — 서울 지하철·버스 도착 정보", template: "%s · 곧와" },
   description: "즐겨찾는 서울 지하철역과 버스 정류장의 실시간 도착 정보를, 도착이 가까울수록 크게 보여줍니다.",
   applicationName: "곧와",
+  // iOS home-screen app: full screen, own name under the icon
+  appleWebApp: { capable: true, title: "곧와", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
