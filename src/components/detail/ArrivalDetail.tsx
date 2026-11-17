@@ -138,7 +138,7 @@ function DetailRow({ g, elapsed, chip }: { g: ArrivalGroup; elapsed: number; chi
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1 truncate text-[15px] font-semibold">
           <span className="truncate">{g.direction}</span>
-          <Tags a={a} />
+          <Tags a={a} elapsed={elapsed} />
         </p>
         <p className="truncate text-xs text-muted">{a.message}</p>
       </div>

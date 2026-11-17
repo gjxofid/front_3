@@ -44,7 +44,11 @@ export function parseBusBody(body: string): Item[] {
 function busStatus(msg: string, isArrive: string): ArrivalStatus {
   if (/운행종료/.test(msg)) return "ended";
   if (/출발대기/.test(msg)) return "waiting";
-  if (isArrive === "1" || /곧 도착/.test(msg)) return "arriving";
+  // Not isArrive: the guide describes it as the bus's arrival at its *final* stop, not this one
+  // (unconfirmed; it was always 0 in our samples), so it can't say "the bus is here".
+  // Buses therefore never get a confirmed "arrived"; the countdown shows 도착 + 예상 at zero.
+  void isArrive;
+  if (/곧 도착/.test(msg)) return "arriving";
   return "running";
 }
 
@@ -64,7 +68,7 @@ export function normalizeBusArrivals(items: Item[], now: number): Arrival[] {
       // stops away = this stop's order on the route minus the bus's current section order
       const away = Number(it.staOrd) - Number(it[`sectOrd${n}`]);
       const msgAway = msg.match(/\[(\d+)번째 전\]/);
-      const hasTime = status === "running" || status === "arriving";
+      const hasTime = status === "running" || status === "arriving" || status === "arrived";
       out.push({
         id: `${it.busRouteId}-${it[`vehId${n}`] || n}`,
         mode: "bus",
@@ -72,11 +76,12 @@ export function normalizeBusArrivals(items: Item[], now: number): Arrival[] {
         lineId: it.busRouteId,
         lineColor: type.color,
         direction,
-        etaSec: hasTime && Number.isFinite(tra) ? (status === "arriving" ? Math.min(tra, 60) : tra) : null,
+        etaSec: status === "arrived" ? 0
+          : hasTime && Number.isFinite(tra) ? (status === "arriving" ? Math.min(tra, 60) : tra) : null,
         etaSource: hasTime && Number.isFinite(tra) ? "exact" : "unknown",
         status,
         message: msg,
-        stopsAway: status === "arriving" ? 0
+        stopsAway: status === "arriving" || status === "arrived" ? 0
           : msgAway ? Number(msgAway[1])
           : hasTime && Number.isFinite(away) && away >= 0 ? away : null,
         at: hasTime ? it[`stationNm${n}`] || null : null,

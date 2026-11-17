@@ -64,7 +64,7 @@ export function orderCards<T extends { tier: Tier; groups: ArrivalGroup[] }>(car
   const eta = (c: T) => {
     const a = c.groups[0]?.next[0];
     if (!a || a.status === "ended" || a.status === "waiting") return Infinity;
-    return a.status === "arriving" ? -1 : a.etaSec ?? Infinity;
+    return a.status === "arrived" ? -2 : a.status === "arriving" ? -1 : a.etaSec ?? Infinity;
   };
   return cards
     .map((c, i) => ({ c, i }))

@@ -10,7 +10,8 @@ export type EtaSource =
   | "unknown";  // no usable timing (e.g. 출발대기)
 
 export type ArrivalStatus =
-  | "arriving"  // at or entering the station/stop now
+  | "arrived"   // the source says it is at the platform/stop now (subway 도착, bus isArrive)
+  | "arriving"  // entering, or "곧 도착" (under a minute)
   | "approaching"
   | "running"
   | "waiting"   // bus waiting at its depot (출발대기)
