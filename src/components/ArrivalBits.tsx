@@ -22,6 +22,11 @@ export function RouteChip({ g, size = "sm" }: { g: ArrivalGroup; size?: "sm" | "
 export function Tags({ a }: { a: Arrival }) {
   return (
     <>
+      {a.delayedSec && (
+        <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] font-bold text-muted" title="직전 갱신보다 늦어졌어요">
+          지연 +{a.delayedSec >= 60 ? `${Math.round(a.delayedSec / 60)}분` : `${a.delayedSec}초`}
+        </span>
+      )}
       {a.express && <span className="rounded bg-surface-2 px-1 text-[10px] font-bold text-fg">급행</span>}
       {a.isLast && <span className="rounded border border-accent/60 px-1 text-[10px] font-bold text-accent-ink">막차</span>}
     </>

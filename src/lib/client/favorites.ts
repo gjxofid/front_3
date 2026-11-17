@@ -6,8 +6,9 @@
 import { useSyncExternalStore, useCallback } from "react";
 
 export type Favorite =
-  | { kind: "subway"; id: string; name: string; lines: string[] }
-  | { kind: "bus"; id: string; name: string }; // id = 5-digit arsId
+  | { kind: "subway"; id: string; name: string; lines: string[]; pin?: string }
+  | { kind: "bus"; id: string; name: string; pin?: string }; // id = 5-digit arsId
+// pin = the line/direction the user tapped to keep on top of the card (see pinKey in transit/board)
 
 const KEY = "favorites-v1";
 const MAX = 20;
@@ -66,5 +67,15 @@ export function useFavorites() {
     write([...cur.slice(0, index), f, ...cur.slice(index)]);
   }, []);
   const clear = useCallback(() => write([]), []);
-  return { list, has, toggle, remove, restore, clear, max: MAX };
+  /** Keep one line/direction at the top of this favourite's card; null goes back to "soonest first". */
+  const setPin = useCallback((f: Pick<Favorite, "kind" | "id">, pin: string | null) => {
+    write(read().map((x) => {
+      if (favKey(x) !== favKey(f)) return x;
+      const next = { ...x };
+      if (pin) next.pin = pin;
+      else delete next.pin;
+      return next;
+    }));
+  }, []);
+  return { list, has, toggle, remove, restore, clear, setPin, max: MAX };
 }

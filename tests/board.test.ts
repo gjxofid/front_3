@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardTier, groupArrivals, liveEta, orderCards } from "@/lib/transit/board";
+import { applyPin, cardTier, groupArrivals, liveEta, orderCards, pinKey } from "@/lib/transit/board";
 import { textOn } from "@/lib/transit/lines";
 import type { Arrival } from "@/lib/transit/types";
 
@@ -73,5 +73,26 @@ describe("textOn", () => {
     expect(textOn("#FABE00")).toBe("#111111"); // 수인분당
     expect(textOn("#B0CE18")).toBe("#111111"); // 우이신설
     expect(textOn("#BDB092")).toBe("#111111"); // 9호선
+  });
+});
+
+describe("pinned direction", () => {
+  it("pins by line + platform side so alternating destinations stay together", () => {
+    const g = groupArrivals([
+      arr({ direction: "신도림행 · 교대방면", etaSec: 60 }),
+      arr({ direction: "성수행 · 역삼방면", etaSec: 400 }),
+      arr({ direction: "잠실행 · 역삼방면", etaSec: 200 }),
+    ]);
+    const pin = pinKey(g.find((x) => x.direction.startsWith("성수행"))!);
+    expect(pin).toBe("1002|역삼방면");
+    expect(applyPin(g, pin).map((x) => x.direction)).toEqual(["잠실행 · 역삼방면", "성수행 · 역삼방면", "신도림행 · 교대방면"]);
+    // the card size now follows the pinned side (200 s = soon), not the 60 s train on the other side
+    expect(cardTier(g)).toBe("imminent");
+    expect(cardTier(applyPin(g, pin))).toBe("soon");
+  });
+  it("leaves the order alone when nothing matches the pin", () => {
+    const g = groupArrivals([arr({ etaSec: 60 }), arr({ direction: "x · y방면", etaSec: 90 })]);
+    expect(applyPin(g, "9999|없음")).toEqual(g);
+    expect(pinKey({ mode: "bus", lineId: "100100412", direction: "인천공항 방면" })).toBe("bus:100100412");
   });
 });

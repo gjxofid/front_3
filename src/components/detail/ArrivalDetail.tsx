@@ -11,6 +11,7 @@ import { groupArrivals, liveEta, type ArrivalGroup } from "@/lib/transit/board";
 import { tierOf } from "@/lib/transit/eta";
 import type { Arrival } from "@/lib/transit/types";
 import { fetchArrivals, REFRESH_MS } from "@/lib/client/board";
+import { annotateDelays } from "@/lib/client/delay";
 import { useFavorites, type Favorite } from "@/lib/client/favorites";
 import { dataAge, useNow } from "@/lib/client/now";
 import { LineBadge } from "@/components/LineBadge";
@@ -30,7 +31,10 @@ export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string
 
   const q = useQuery({
     queryKey: ["arrivals", kind, id],
-    queryFn: ({ signal }) => fetchArrivals({ kind, id }, signal) as Promise<Data>,
+    queryFn: async ({ signal }) => {
+      const d = (await fetchArrivals({ kind, id }, signal)) as Data;
+      return { ...d, arrivals: annotateDelays(d.arrivals, d.fetchedAt) };
+    },
     enabled: kind === "bus" ? /^\d{5}$/.test(id) : !!station,
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: "always",
