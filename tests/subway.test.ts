@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { normalizeSubway, parseKst, subwayStopsAway } from "@/lib/transit/subway";
+import { etaFactor, normalizeSubway, parseKst, subwayStopsAway } from "@/lib/transit/subway";
 import { cleanStationName } from "@/lib/transit/station";
 import { SourceError } from "@/lib/transit/types";
 
@@ -34,7 +34,7 @@ describe("normalizeSubway with a real Gangnam response", () => {
     // Line 2 row stamped 296 s before NOW with barvlDt 420: still 420 from the moment we fetched it
     const t = byNo("2385");
     expect(t.etaSource).toBe("exact");
-    expect(t.etaSec).toBe(420);
+    expect(t.etaSec).toBe(Math.round(420 * 1.2)); // 2호선 correction, see ETA_FACTOR
   });
 
   it("estimates '[2]번째 전역' when barvlDt is 0", () => {
@@ -93,7 +93,7 @@ describe("normalizeSubway edge cases", () => {
   it("treats a recptnDt in the future (clock skew) as now", () => {
     // seen live: Sinbundang timestamps ~4 minutes ahead of real time
     const [a] = run(row({ barvlDt: "300", recptnDt: "2026-11-17 19:21:57" }));
-    expect(a.etaSec).toBe(300);
+    expect(a.etaSec).toBe(Math.round(300 * etaFactor(a.lineId)));
     expect(a.observedAt).toBe(NOW);
   });
 

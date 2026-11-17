@@ -89,6 +89,14 @@ function rawTiming(r: RawSubwayRow): { sec: number | null; source: EtaSource; st
   return { sec: null, source: "unknown", status: "running" };
 }
 
+/**
+ * barvlDt is biased differently per line, measured against real arrivals (docs/eta-accuracy.md):
+ * 2호선 runs early (trains come later than it says: ×1.2 cut the error 49→33 s at rush hour and
+ * 36→27 s at night); 5호선 runs late (×0.95: 30→25 s). Lines not measured yet are left as they are.
+ */
+export const ETA_FACTOR: Record<string, number> = { "1002": 1.2, "1005": 0.95 };
+export const etaFactor = (lineId: string) => ETA_FACTOR[lineId] ?? 1;
+
 export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[] {
   const code = json.errorMessage?.code ?? json.code;
   if (code === "INFO-200") throw new SourceError("NO_DATA", "해당 역의 도착 정보가 없어요. 역 이름을 확인해 주세요.");
@@ -110,7 +118,7 @@ export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[]
     if ((timing.status === "arriving" || timing.status === "arrived") && lagSec > 90) continue;
 
     // counted from the fetch (the caller ages it by the cache age), not from recptnDt: see note 2
-    const etaSec = timing.sec;
+    const etaSec = timing.sec === null || timing.source !== "exact" ? timing.sec : Math.round(timing.sec * etaFactor(r.subwayId));
     const line = subwayLine(r.subwayId);
     out.push({
       id: `${r.subwayId}-${r.btrainNo}-${r.updnLine}`,
