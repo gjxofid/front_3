@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { normalizeSubway, parseKst } from "@/lib/transit/subway";
+import { normalizeSubway, parseKst, subwayStopsAway } from "@/lib/transit/subway";
 import { cleanStationName } from "@/lib/transit/station";
 import { SourceError } from "@/lib/transit/types";
 
@@ -120,5 +120,21 @@ describe("cleanStationName", () => {
   it("rejects empty and overly long input", () => {
     expect(() => cleanStationName("  ")).toThrow(SourceError);
     expect(() => cleanStationName("가".repeat(21))).toThrow(SourceError);
+  });
+});
+
+describe("stops away", () => {
+  it("reads ordkey and agrees with the [N]번째 전역 messages in the Gangnam fixture", () => {
+    const raw = fixture("subway_gangnam.json") as { realtimeArrivalList: Parameters<typeof subwayStopsAway>[0][] };
+    const got = raw.realtimeArrivalList.map((r) => [r.arvlMsg2, subwayStopsAway(r)]);
+    expect(got).toContainEqual(["강남 도착", 0]);
+    expect(got).toContainEqual(["전역 도착", 1]);
+    expect(got).toContainEqual(["[2]번째 전역 (양재시민의숲)", 2]);
+    expect(got).toContainEqual(["[3]번째 전역 (신사)", 3]);
+  });
+  it("falls back to the code and the message without ordkey", () => {
+    expect(subwayStopsAway({ arvlCd: "3", arvlMsg2: "전역 출발" })).toBe(1);
+    expect(subwayStopsAway({ arvlCd: "99", arvlMsg2: "[5]번째 전역 (A)" })).toBe(5);
+    expect(subwayStopsAway({ arvlCd: "99", arvlMsg2: "3분 후" })).toBeNull();
   });
 });

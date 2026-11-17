@@ -43,6 +43,7 @@
 }
 
 @theme inline {
+  --animate-line-glow: line-glow 1.6s ease-in-out infinite;
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -96,4 +97,9 @@ body {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* the lit stretch of line pulses while a train is under 3 minutes away */
+@keyframes line-glow {
+  50% { opacity: 0.55; filter: brightness(1.25); }
 }

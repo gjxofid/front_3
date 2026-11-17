@@ -32,6 +32,10 @@ export interface Arrival {
   status: ArrivalStatus;
   /** Original message from the API, kept for transparency ("[2]번째 전역 (양재시민의숲)"). */
   message: string;
+  /** Stations/stops between the vehicle and here (0 = at or entering this one); null when unknown. */
+  stopsAway: number | null;
+  /** Name of the station/stop the vehicle is at or last passed, when the source says. */
+  at: string | null;
   express: boolean;
   isLast: boolean;
   /** When the source generated this data (ms). Used to show "N초 전 정보". */

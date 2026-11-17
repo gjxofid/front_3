@@ -91,3 +91,18 @@ describe("bus stops", () => {
     expect(normalizeBusStops([{ arsId: "0", stId: "1", stNm: "x", tmX: "127", tmY: "37.5" }])).toEqual([]);
   });
 });
+
+describe("bus stops away", () => {
+  it("matches the [N번째 전] message and names where the bus is", () => {
+    const items = parseBusBody(fx("bus_uid.xml"));
+    const list = normalizeBusArrivals(items, Date.now());
+    const a = list.find((x) => x.message === "9분후[2번째 전]");
+    expect(a?.stopsAway).toBe(2);
+    expect(a?.at).toBe("남대문시장");
+    for (const x of list) {
+      const m = x.message.match(/\[(\d+)번째 전\]/);
+      if (m) expect(x.stopsAway).toBe(Number(m[1]));
+      if (x.status === "waiting" || x.status === "ended") expect(x.at).toBeNull();
+    }
+  });
+});

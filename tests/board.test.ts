@@ -7,7 +7,7 @@ let n = 0;
 const arr = (p: Partial<Arrival>): Arrival => ({
   id: String(n++), mode: "subway", line: "2호선", lineId: "1002", lineColor: "#00A84D", direction: "성수행",
   etaSec: 300, etaSource: "exact", status: "running", message: "", express: false, isLast: false,
-  observedAt: 0, stale: false, ...p,
+  observedAt: 0, stale: false, stopsAway: null, at: null, ...p,
 });
 
 describe("groupArrivals", () => {

@@ -12,6 +12,7 @@ import { IMMINENT_SEC, type Tier } from "@/lib/transit/eta";
 import { LineBadge } from "@/components/LineBadge";
 import { RouteChip, Tags, etaText } from "@/components/ArrivalBits";
 import { useToast } from "@/components/Toast";
+import { ApproachStrip } from "@/components/ApproachStrip";
 
 interface Card {
   fav: Favorite;
@@ -150,7 +151,7 @@ function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: nu
         <motion.p layout="position" className="mt-2 text-sm text-muted">지금은 도착 예정 정보가 없어요</motion.p>
       )}
 
-      {big && <Hero g={groups[0]} elapsed={elapsed} />}
+      {big && <Hero g={groups[0]} elapsed={elapsed} here={fav.kind === "subway" ? fav.name : "이 정류장"} />}
       {tier !== "later" && groups.length > 0 && (
         <motion.ul layout="position" className={`mt-2 divide-y divide-line ${big ? "border-t border-line" : ""}`}>
           {groups.slice(big ? 1 : 0, big ? 5 : 3).map((g, i) => (
@@ -162,7 +163,7 @@ function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: nu
   );
 }
 
-function Hero({ g, elapsed }: { g: ArrivalGroup; elapsed: number }) {
+function Hero({ g, elapsed, here }: { g: ArrivalGroup; elapsed: number; here: string }) {
   const a = g.next[0];
   const left = liveEta(a, elapsed);
   // 0 → just appeared at the 3-minute mark, 1 → at the platform/stop
@@ -180,16 +181,22 @@ function Hero({ g, elapsed }: { g: ArrivalGroup; elapsed: number }) {
         </p>
         {g.next[1] && <p className="pb-1 text-sm text-muted">다음 <span className="font-bold text-fg tabular-nums">{etaText(g.next[1], elapsed)}</span></p>}
       </div>
-      {/* Approach track: the dot slides toward the station as the countdown runs */}
-      <div className="relative mx-2 mt-4 h-2 rounded-full bg-surface-2" aria-hidden>
-        <div className="absolute inset-y-0 left-0 rounded-full bg-accent/30 transition-[width] duration-1000 ease-linear" style={{ width: `${progress * 100}%` }} />
-        <span className="absolute left-full top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-surface" />
-        {/* the vehicle dot is drawn after the station so it sits on top when it arrives */}
-        <div
-          className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-surface bg-accent shadow-glow transition-[left] duration-1000 ease-linear"
-          style={{ left: `${progress * 100}%` }}
-        />
-      </div>
+      {a.stopsAway !== null ? (
+        <ApproachStrip g={g} here={here} elapsed={elapsed} />
+      ) : (
+        <>
+          {/* Approach track: the dot slides toward the station as the countdown runs */}
+          <div className="relative mx-2 mt-4 h-2 rounded-full bg-surface-2" aria-hidden>
+            <div className="absolute inset-y-0 left-0 rounded-full bg-accent/30 transition-[width] duration-1000 ease-linear" style={{ width: `${progress * 100}%` }} />
+            <span className="absolute left-full top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-surface" />
+            {/* the vehicle dot is drawn after the station so it sits on top when it arrives */}
+            <div
+              className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-surface bg-accent shadow-glow transition-[left] duration-1000 ease-linear"
+              style={{ left: `${progress * 100}%` }}
+            />
+          </div>
+        </>
+      )}
       <p className="mt-2 truncate text-xs text-muted">{a.message}</p>
     </motion.div>
   );

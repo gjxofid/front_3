@@ -61,6 +61,9 @@ export function normalizeBusArrivals(items: Item[], now: number): Arrival[] {
       // "운행종료"/"출발대기" repeat for both buses; keep one
       if (n === "2" && (status === "ended" || status === "waiting")) continue;
       const tra = Number(it[`traTime${n}`]);
+      // stops away = this stop's order on the route minus the bus's current section order
+      const away = Number(it.staOrd) - Number(it[`sectOrd${n}`]);
+      const msgAway = msg.match(/\[(\d+)번째 전\]/);
       const hasTime = status === "running" || status === "arriving";
       out.push({
         id: `${it.busRouteId}-${it[`vehId${n}`] || n}`,
@@ -73,6 +76,10 @@ export function normalizeBusArrivals(items: Item[], now: number): Arrival[] {
         etaSource: hasTime && Number.isFinite(tra) ? "exact" : "unknown",
         status,
         message: msg,
+        stopsAway: status === "arriving" ? 0
+          : msgAway ? Number(msgAway[1])
+          : hasTime && Number.isFinite(away) && away >= 0 ? away : null,
+        at: hasTime ? it[`stationNm${n}`] || null : null,
         express: false,
         isLast: it[`isLast${n}`] === "1",
         observedAt: now,

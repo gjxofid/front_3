@@ -6,7 +6,7 @@ import type { Arrival } from "@/lib/transit/types";
 const a = (over: Partial<Arrival>): Arrival => ({
   id: "x", mode: "subway", line: "2호선", lineId: "1002", lineColor: "#000", direction: "", etaSec: 300,
   etaSource: "exact", status: "approaching", message: "", express: false, isLast: false,
-  observedAt: 0, stale: false, ...over,
+  observedAt: 0, stale: false, stopsAway: null, at: null, ...over,
 });
 
 describe("tierOf (favourite card sizes)", () => {
