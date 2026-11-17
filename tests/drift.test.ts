@@ -43,13 +43,20 @@ describe("jumps after refresh", () => {
     expect(liveEta({ etaSec: 150, status: "approaching", etaSource: "exact" }, 30)).toBe(120);
   });
 
-  it("labels a train that is later than the countdown predicted (real data from 강남)", () => {
-    const a = (eta: number) => ({ id: "1002-3473-외선", etaSec: eta, etaSource: "exact", status: "approaching" }) as Arrival;
-    annotateDelays([a(106)], 1_000_000);
-    // 31 s later the API still said 107 s: predicted 75 s, so +32 s
-    expect(annotateDelays([a(107)], 1_031_000)[0].delayedSec).toBe(32);
-    // a normal update (counted down as expected) is not labelled
-    expect(annotateDelays([a(80)], 1_061_000)[0].delayedSec).toBeUndefined();
+  it("keeps counting down while the source repeats itself, accepts real news (live 강남 values)", () => {
+    const a = (id: string, eta: number, at: string | null = "방배", stopsAway = 3) =>
+      ({ id, etaSec: eta, etaSource: "exact", status: "approaching", stopsAway, at }) as Arrival;
+    // what the deployed API returned 22:58:14 → 22:58:30 → 22:58:45 (another server answered +10 s)
+    expect(annotateDelays([a("t1", 52)], 1_000_000)[0].etaSec).toBe(52);
+    expect(annotateDelays([a("t1", 62)], 1_016_000)[0].etaSec).toBe(36); // no new position: no jump up
+    expect(annotateDelays([a("t1", 46)], 1_031_000)[0].etaSec).toBe(21);
+    // the train reports a new position and is clearly later than we counted: shown, and labelled
+    const moved = annotateDelays([a("t1", 60, "서초", 2)], 1_046_000)[0];
+    expect(moved.etaSec).toBe(60);
+    expect(moved.delayedSec).toBe(54);
+    // a normal update (sooner than predicted) is taken as is
+    const t2 = annotateDelays([a("t2", 300)], 2_000_000)[0];
+    expect(annotateDelays([{ ...t2, etaSec: 200, at: "서초", stopsAway: 2 }], 2_030_000)[0]).toMatchObject({ etaSec: 200 });
   });
 });
 
