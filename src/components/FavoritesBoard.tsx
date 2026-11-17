@@ -180,8 +180,7 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
 
       <div className={`transition-opacity ${old ? "opacity-50" : ""}`}>
       {big && (
-        <Hero g={groups[0]} elapsed={elapsed} tier={tier} here={fav.kind === "subway" ? fav.name : "이 정류장"}
-          layoutKey={`${favKey(fav)}:${pinKey(groups[0])}`}
+        <Hero key={pinKey(groups[0])} g={groups[0]} elapsed={elapsed} tier={tier} here={fav.kind === "subway" ? fav.name : "이 정류장"}
           pinned={fav.pin === pinKey(groups[0])} onUnpin={() => onPin(null)} />
       )}
       {!compact && groups.length > 0 && (
@@ -191,7 +190,6 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
             const pinned = fav.pin === pinKey(g);
             return (
               <GroupRow key={g.key} g={g} elapsed={elapsed} emphasis={first}
-                layoutKey={`${favKey(fav)}:${pinKey(g)}`}
                 pinned={first && pinned}
                 // tapping a lower row brings that direction to the top; tapping the pinned top row un-pins it
                 onTap={() => onPin(first && pinned ? null : pinKey(g))} />
@@ -210,21 +208,22 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
 
 const HERO_COLOR = { imminent: "text-accent", soon: "text-soon", later: "text-fg" } as const;
 
-function Hero({ g, elapsed, tier, here, layoutKey, pinned, onUnpin }: {
-  g: ArrivalGroup; elapsed: number; tier: Tier; here: string; layoutKey: string; pinned: boolean; onUnpin: () => void;
+function Hero({ g, elapsed, tier, here, pinned, onUnpin }: {
+  g: ArrivalGroup; elapsed: number; tier: Tier; here: string; pinned: boolean; onUnpin: () => void;
 }) {
   const a = g.next[0];
   const left = liveEta(a, elapsed);
   // 0 → just appeared at the 3-minute mark, 1 → at the platform/stop
   const progress = a.status === "arriving" || left === null ? 1 : 1 - Math.min(left, IMMINENT_SEC) / IMMINENT_SEC;
   return (
-    <motion.div layout="position" className="mt-3 pb-3">
+    <motion.div layout="position" className="mt-3 pb-3" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
       <div className="flex items-center gap-1.5 text-sm">
-        {/* shared with the row it came from, so a tapped row visibly flies up here */}
-        <motion.span layoutId={layoutKey} className="flex min-w-0 items-center gap-1.5">
+        {/* No shared-element flight between row and top: it hid the swapped rows' names
+            for a moment. The top is keyed by direction and simply fades in when it changes. */}
+        <span className="flex min-w-0 items-center gap-1.5">
           <RouteChip g={g} size="md" />
           <span className="truncate font-semibold">{g.direction}</span>
-        </motion.span>
+        </span>
         <Tags a={a} />
         {pinned && <PinBadge onClick={onUnpin} />}
       </div>
@@ -255,8 +254,8 @@ function Hero({ g, elapsed, tier, here, layoutKey, pinned, onUnpin }: {
   );
 }
 
-function GroupRow({ g, elapsed, emphasis, layoutKey, pinned, onTap }: {
-  g: ArrivalGroup; elapsed: number; emphasis: boolean; layoutKey: string; pinned: boolean; onTap: () => void;
+function GroupRow({ g, elapsed, emphasis, pinned, onTap }: {
+  g: ArrivalGroup; elapsed: number; emphasis: boolean; pinned: boolean; onTap: () => void;
 }) {
   const a = g.next[0];
   return (
@@ -267,10 +266,10 @@ function GroupRow({ g, elapsed, emphasis, layoutKey, pinned, onTap }: {
         aria-label={pinned ? `${g.direction} 고정 해제` : `${g.direction} 맨 위에 고정`}
         className="-mx-2 flex w-[calc(100%+16px)] items-center gap-2 rounded-xl px-2 py-2.5 text-left transition active:scale-[0.98] active:bg-surface-2"
       >
-      <motion.span layoutId={layoutKey} className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
         <RouteChip g={g} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{g.direction}</span>
-      </motion.span>
+      </span>
       <Tags a={a} />
       {pinned && <Pin className="size-3.5 shrink-0 text-accent" aria-hidden />}
       <span className={`shrink-0 font-extrabold tabular-nums ${emphasis ? "text-[22px] text-soon" : "text-[16px]"}`}>{etaText(a, elapsed)}</span>
