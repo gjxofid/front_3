@@ -1,0 +1,83 @@
+// Upstream calls. Server-only: API keys live in environment variables and never reach the browser.
+// The subway API is plain http, which a browser on an https page would block anyway.
+
+import "server-only";
+import { createTtlCache } from "./cache";
+import { normalizeSubway } from "@/lib/transit/subway";
+import { parseBusBody, normalizeBusArrivals, normalizeBusStops } from "@/lib/transit/bus";
+import { SourceError, type Arrival, type BusStop } from "@/lib/transit/types";
+import { cleanStationName } from "@/lib/transit/station";
+
+const TIMEOUT_MS = 8000;
+
+function key(name: "SEOUL_SUBWAY_API_KEY" | "DATA_GO_KR_SERVICE_KEY"): string {
+  const v = process.env[name];
+  if (!v) throw new SourceError("BAD_KEY", `서버에 ${name} 환경변수가 설정되지 않았어요.`);
+  return v;
+}
+
+async function getText(url: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch {
+    throw new SourceError("UPSTREAM", "교통 정보 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+  const body = await res.text();
+  if (res.status === 401) throw new SourceError("BAD_KEY", "API 인증키가 올바르지 않아요.");
+  if (!res.ok && !body.trim().startsWith("<") && !body.trim().startsWith("{")) {
+    throw new SourceError("UPSTREAM", `교통 정보 서버 오류 (${res.status})`);
+  }
+  return body;
+}
+
+// Raw upstream payloads are cached; normalization runs per request so lag correction uses the current time.
+const subwayCache = createTtlCache<unknown>({ ttlMs: 20_000, staleIfErrorMs: 120_000 });
+const busArrivalCache = createTtlCache<string>({ ttlMs: 20_000, staleIfErrorMs: 120_000 });
+const stopCache = createTtlCache<string>({ ttlMs: 24 * 3600_000, max: 1000 });
+
+export async function getSubwayArrivals(stationInput: string): Promise<{ station: string; arrivals: Arrival[]; stale: boolean }> {
+  const station = cleanStationName(stationInput);
+  const { value, stale } = await subwayCache.get(station, async () => {
+    const url = `http://swopenapi.seoul.go.kr/api/subway/${key("SEOUL_SUBWAY_API_KEY")}/json/realtimeStationArrival/0/40/${encodeURIComponent(station)}`;
+    const body = await getText(url);
+    try { return JSON.parse(body); } catch { throw new SourceError("UPSTREAM", "지하철 정보 응답 형식이 예상과 달라요."); }
+  });
+  return { station, arrivals: normalizeSubway(value as Parameters<typeof normalizeSubway>[0], Date.now()), stale };
+}
+
+const BUS_BASE = "http://ws.bus.go.kr/api/rest/stationinfo";
+
+export async function getBusArrivals(arsId: string): Promise<{ arsId: string; stopName: string | null; arrivals: Arrival[]; stale: boolean }> {
+  if (!/^\d{5}$/.test(arsId)) throw new SourceError("BAD_INPUT", "정류장 번호는 숫자 5자리예요.");
+  const { value, stale } = await busArrivalCache.get(arsId, () =>
+    getText(`${BUS_BASE}/getStationByUid?serviceKey=${key("DATA_GO_KR_SERVICE_KEY")}&arsId=${arsId}`),
+  );
+  const items = parseBusBody(value);
+  if (!items.length) throw new SourceError("NO_DATA", "해당 정류장의 도착 정보가 없어요.");
+  return { arsId, stopName: items[0]?.stNm ?? null, arrivals: normalizeBusArrivals(items, Date.now()), stale };
+}
+
+export async function searchBusStops(q: string): Promise<BusStop[]> {
+  const term = q.trim();
+  if (term.length < 2) throw new SourceError("BAD_INPUT", "두 글자 이상 입력해 주세요.");
+  if (term.length > 30) throw new SourceError("BAD_INPUT", "검색어가 너무 길어요.");
+  const { value } = await stopCache.get(`name:${term}`, () =>
+    getText(`${BUS_BASE}/getStationByName?serviceKey=${key("DATA_GO_KR_SERVICE_KEY")}&stSrch=${encodeURIComponent(term)}`),
+  );
+  return normalizeBusStops(parseBusBody(value));
+}
+
+export async function nearbyBusStops(lat: number, lng: number, radius = 400): Promise<BusStop[]> {
+  // Rough bounding box around Seoul and the capital area
+  if (!(lat > 37.2 && lat < 37.8 && lng > 126.6 && lng < 127.3)) {
+    throw new SourceError("BAD_INPUT", "서울 지역에서만 주변 정류장을 찾을 수 있어요.");
+  }
+  const r = Math.min(Math.max(Math.round(radius), 100), 1000);
+  // ~100 m grid so nearby users share cache entries
+  const la = lat.toFixed(3), ln = lng.toFixed(3);
+  const { value } = await stopCache.get(`pos:${la},${ln},${r}`, () =>
+    getText(`${BUS_BASE}/getStationByPos?serviceKey=${key("DATA_GO_KR_SERVICE_KEY")}&tmX=${ln}&tmY=${la}&radius=${r}`),
+  );
+  return normalizeBusStops(parseBusBody(value)).sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+}
