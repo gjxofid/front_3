@@ -12,7 +12,7 @@ import { tierOf } from "@/lib/transit/eta";
 import type { Arrival } from "@/lib/transit/types";
 import { fetchArrivals, REFRESH_MS } from "@/lib/client/board";
 import { useFavorites, type Favorite } from "@/lib/client/favorites";
-import { useNow } from "@/lib/client/now";
+import { dataAge, useNow } from "@/lib/client/now";
 import { LineBadge } from "@/components/LineBadge";
 import { FavoriteToggle } from "@/components/FavoriteToggle";
 import { RouteChip, Tags, etaText } from "@/components/ArrivalBits";
@@ -20,7 +20,7 @@ import { useToast } from "@/components/Toast";
 import { ApproachStrip } from "@/components/ApproachStrip";
 
 const STATIONS = stationsData as Station[];
-type Data = { arrivals: Arrival[]; stale: boolean; stopName?: string | null };
+type Data = { arrivals: Arrival[]; stale: boolean; stopName?: string | null; fetchedAt?: number };
 
 export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string }) {
   const station = kind === "subway" ? STATIONS.find((s) => s.id === id) : undefined;
@@ -33,10 +33,11 @@ export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string
     queryFn: ({ signal }) => fetchArrivals({ kind, id }, signal) as Promise<Data>,
     enabled: kind === "bus" ? /^\d{5}$/.test(id) : !!station,
     refetchInterval: REFRESH_MS,
+    refetchOnWindowFocus: "always",
     retry: false,
   });
   const groups = useMemo(() => groupArrivals(q.data?.arrivals ?? []), [q.data]);
-  const elapsed = now && q.dataUpdatedAt ? Math.max(0, (now - q.dataUpdatedAt) / 1000) : 0;
+  const elapsed = dataAge(now, q.data?.fetchedAt, q.dataUpdatedAt);
 
   const savedName = list.find((f) => f.kind === kind && f.id === id)?.name;
   const name = station?.name ?? q.data?.stopName ?? savedName ?? `정류장 ${id}`;
