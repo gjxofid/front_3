@@ -1,26 +1,99 @@
 @import "tailwindcss";
+/* Pretendard split by unicode range: browsers fetch only the pieces a page uses (SIL OFL 1.1) */
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
+/* Dark mode follows a .dark class on <html> (set before paint by the inline script in layout.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ===== Design tokens =====
+   Day: minimal and practical, large numbers first.
+   Night (19:00–07:00 by default): dark premium, line colours glow against the background. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f3;
+  --fg: #0f1115;
+  --muted: #5b6370;      /* ≥5:1 on every light surface */
+  --line: #e3e6ea;
+  --accent: #e5391b;      /* imminent arrival; ≥3:1 for icons and big numbers */
+  --accent-ink: #cc3214;  /* accent for small text, ≥4.5:1 */
+  --accent-soft: #ffece7;
+  --soon: #2f6bff;        /* arriving within 10 minutes */
+  --soon-soft: #e8efff;
+  --shadow: 0 1px 2px rgb(15 17 21 / 0.06), 0 8px 24px rgb(15 17 21 / 0.06);
+  --glow: 0 10px 30px -8px rgb(229 57 27 / 0.35);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #06080b;
+  --surface: #0f1318;
+  --surface-2: #171c23;
+  --fg: #f2f4f7;
+  --muted: #8b95a1;
+  --line: #232a33;
+  --accent: #ff6a4d;
+  --accent-ink: #ff6a4d;
+  --accent-soft: #3a1710;
+  --soon: #6b95ff;
+  --soon-soft: #142347;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px rgb(0 0 0 / 0.5);
+  --glow: 0 0 0 1px rgb(255 106 77 / 0.25), 0 16px 48px -8px rgb(255 106 77 / 0.45);
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-soon: var(--soon);
+  --color-soon-soft: var(--soon-soft);
+  --shadow-card: var(--shadow);
+  --shadow-glow: var(--glow);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  /* Korean: wrap between words, not in the middle of one ("화|면") */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* Night: soft glow at the top of the screen */
+.dark body {
+  background:
+    radial-gradient(1200px 500px at 50% -200px, rgb(255 106 77 / 0.08), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Day <-> night switch: circular reveal from the theme button (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

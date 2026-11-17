@@ -1,0 +1,32 @@
+// Small pieces shared by the favourites board and the detail pages.
+
+import { LineBadge } from "@/components/LineBadge";
+import { textOn } from "@/lib/transit/lines";
+import { liveEta, type ArrivalGroup } from "@/lib/transit/board";
+import { formatEta } from "@/lib/transit/eta";
+import type { Arrival } from "@/lib/transit/types";
+
+/** Route chip: subway line badge or a coloured bus route number. */
+export function RouteChip({ g, size = "sm" }: { g: ArrivalGroup; size?: "sm" | "md" }) {
+  if (g.mode === "subway") return <LineBadge id={g.lineId} size={size} />;
+  return (
+    <span
+      className={`inline-grid shrink-0 place-items-center rounded-md px-1.5 font-extrabold tabular-nums leading-none ${size === "md" ? "h-6 text-[13px]" : "h-5 text-[11px]"}`}
+      style={{ backgroundColor: g.lineColor, color: textOn(g.lineColor) }}
+    >
+      {g.line}
+    </span>
+  );
+}
+
+export function Tags({ a }: { a: Arrival }) {
+  return (
+    <>
+      {a.express && <span className="rounded bg-surface-2 px-1 text-[10px] font-bold text-fg">급행</span>}
+      {a.isLast && <span className="rounded border border-accent/60 px-1 text-[10px] font-bold text-accent-ink">막차</span>}
+    </>
+  );
+}
+
+export const etaText = (a: Arrival, elapsed: number) => formatEta({ ...a, etaSec: liveEta(a, elapsed) });
+
