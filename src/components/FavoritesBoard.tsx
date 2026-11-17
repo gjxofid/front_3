@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { LayoutGroup, motion, AnimatePresence } from "motion/react";
-import { AlertTriangle, Bus, Pin, RefreshCw, Star } from "lucide-react";
+import { AlertTriangle, Bus, ChevronRight, Pin, RefreshCw, Star } from "lucide-react";
 import { favKey, useFavorites, type Favorite } from "@/lib/client/favorites";
 import { REFRESH_MS, useBoard, type CardResult } from "@/lib/client/board";
 import { dataAge, useNow } from "@/lib/client/now";
@@ -108,7 +108,11 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
   const { fav, result, groups, tier } = card;
   const elapsed = dataAge(now, result?.ok ? result.fetchedAt : undefined, receivedAt);
   const old = result?.ok && elapsed > OLD_SEC;
-  const big = tier === "imminent" && groups.length > 0;
+  // A pinned direction always gets the big top layout (the same as the "곧 도착" one),
+  // whatever its time; the glow stays reserved for under-3-minutes.
+  const pinnedOnTop = !!fav.pin && groups.length > 0 && pinKey(groups[0]) === fav.pin;
+  const big = groups.length > 0 && (tier === "imminent" || pinnedOnTop);
+  const compact = tier === "later" && !big;
   const shell =
     tier === "imminent" && groups.length
       ? "border-accent/50 bg-gradient-to-br from-accent-soft via-surface to-surface shadow-glow"
@@ -118,25 +122,26 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
     <motion.article
       layout
       transition={SPRING}
-      className={`relative overflow-hidden rounded-[28px] border ${shell} ${tier === "later" ? "px-4 py-3" : "p-4"}`}
+      className={`relative overflow-hidden rounded-[28px] border ${shell} ${compact ? "px-4 py-3" : "p-4"}`}
       aria-label={displayName(fav)}
     >
       {/* Header: name, lines, unfavourite */}
       <motion.div layout="position" className="flex items-center gap-2">
-        <Link href={href(fav)} className="flex min-w-0 flex-1 items-center gap-2">
+        {/* not a link: taps on the card stay on this screen; the › button opens the detail page */}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {fav.kind === "bus" && (
             <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
               <Bus className="size-3.5" aria-hidden />
             </span>
           )}
-          <h2 className={`truncate font-extrabold tracking-[-0.02em] ${tier === "later" ? "text-[16px]" : "text-[18px]"}`}>
+          <h2 className={`truncate font-extrabold tracking-[-0.02em] ${compact ? "text-[16px]" : "text-[18px]"}`}>
             {displayName(fav)}
           </h2>
-          {fav.kind === "subway" && tier !== "later" && (
+          {fav.kind === "subway" && !compact && (
             <span className="flex shrink-0 gap-0.5">{fav.lines.slice(0, 4).map((l) => <LineBadge key={l} id={l} />)}</span>
           )}
           {fav.kind === "bus" && <span className="shrink-0 text-xs tabular-nums text-muted">{fav.id}</span>}
-        </Link>
+        </div>
         {old && (
           <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-bold text-muted tabular-nums" aria-live="polite">
             {Math.round(elapsed)}초 전 정보 · 업데이트 중
@@ -147,7 +152,14 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
             <AlertTriangle className="size-3" aria-hidden />지연
           </span>
         )}
-        {tier === "later" && groups[0] && <CompactNext g={groups[0]} more={groups.length - 1} elapsed={elapsed} />}
+        {compact && groups[0] && <CompactNext g={groups[0]} more={groups.length - 1} elapsed={elapsed} />}
+        <Link
+          href={href(fav)}
+          aria-label={`${displayName(fav)} 자세히 보기`}
+          className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition active:scale-90 active:bg-surface-2"
+        >
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
         <button
           type="button"
           onClick={onRemove}
@@ -168,11 +180,11 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
 
       <div className={`transition-opacity ${old ? "opacity-50" : ""}`}>
       {big && (
-        <Hero g={groups[0]} elapsed={elapsed} here={fav.kind === "subway" ? fav.name : "이 정류장"}
+        <Hero g={groups[0]} elapsed={elapsed} tier={tier} here={fav.kind === "subway" ? fav.name : "이 정류장"}
           layoutKey={`${favKey(fav)}:${pinKey(groups[0])}`}
           pinned={fav.pin === pinKey(groups[0])} onUnpin={() => onPin(null)} />
       )}
-      {tier !== "later" && groups.length > 0 && (
+      {!compact && groups.length > 0 && (
         <motion.ul layout="position" className={`mt-2 divide-y divide-line ${big ? "border-t border-line" : ""}`}>
           {groups.slice(big ? 1 : 0, big ? 5 : 3).map((g, i) => {
             const first = !big && i === 0;
@@ -196,8 +208,10 @@ function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
   );
 }
 
-function Hero({ g, elapsed, here, layoutKey, pinned, onUnpin }: {
-  g: ArrivalGroup; elapsed: number; here: string; layoutKey: string; pinned: boolean; onUnpin: () => void;
+const HERO_COLOR = { imminent: "text-accent", soon: "text-soon", later: "text-fg" } as const;
+
+function Hero({ g, elapsed, tier, here, layoutKey, pinned, onUnpin }: {
+  g: ArrivalGroup; elapsed: number; tier: Tier; here: string; layoutKey: string; pinned: boolean; onUnpin: () => void;
 }) {
   const a = g.next[0];
   const left = liveEta(a, elapsed);
@@ -215,7 +229,7 @@ function Hero({ g, elapsed, here, layoutKey, pinned, onUnpin }: {
         {pinned && <PinBadge onClick={onUnpin} />}
       </div>
       <div className="mt-1 flex items-end justify-between gap-3">
-        <p className="text-[44px] font-black leading-none tracking-[-0.04em] text-accent tabular-nums" aria-live="off">
+        <p className={`text-[44px] font-black leading-none tracking-[-0.04em] tabular-nums ${HERO_COLOR[tier]}`} aria-live="off">
           {etaText(a, elapsed)}
         </p>
         {g.next[1] && <p className="pb-1 text-sm text-muted">다음 <span className="font-bold text-fg tabular-nums">{etaText(g.next[1], elapsed)}</span></p>}
