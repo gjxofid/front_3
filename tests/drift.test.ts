@@ -95,3 +95,40 @@ describe("cache", () => {
     expect((await c.get("k", async () => 3, { maxAgeMs: 3_000 })).value).toBe(3);
   });
 });
+
+import rush from "./fixtures/balsan_gangnam_rush_20261118.json";
+import { ETA_FACTOR } from "@/lib/transit/subway";
+
+describe("per-line correction, checked on the rush-hour recording (발산·강남, 2026-11-18 07:40–08:42)", () => {
+  type Poll = { station: string; fetchedAt: number; rows: Record<string, string>[] };
+  // predicted-vs-actual arrival error for one line, with or without the correction
+  const mae = (line: string, useFactor: boolean) => {
+    const byTrain = new Map<string, { t: number; row: Record<string, string> }[]>();
+    for (const p of rush as Poll[]) for (const row of p.rows) {
+      if (row.subwayId !== line) continue;
+      const k = `${p.station}|${row.btrainNo}|${row.updnLine}`;
+      byTrain.set(k, [...(byTrain.get(k) ?? []), { t: p.fetchedAt, row }]);
+    }
+    const errs: number[] = [];
+    for (const ss of byTrain.values()) {
+      const arrived = ss.find((s) => s.row.arvlCd === "1");
+      const entering = ss.find((s) => s.row.arvlCd === "0");
+      if (!arrived && !entering) continue;
+      const actual = arrived ? arrived.t - 10_000 : entering!.t + 10_000; // 20 s polling
+      for (const s of ss) {
+        if (s.t >= actual || Number(s.row.barvlDt) <= 0 || actual - s.t > 900_000) continue;
+        const a = normalizeSubway({ errorMessage: { code: "INFO-000" }, realtimeArrivalList: [s.row] } as never, s.t)[0];
+        if (a?.etaSec == null || a.etaSource !== "exact") continue;
+        const eta = useFactor ? a.etaSec : Number(s.row.barvlDt);
+        errs.push(Math.abs(s.t + eta * 1000 - actual) / 1000);
+      }
+    }
+    return { mae: errs.reduce((x, y) => x + y, 0) / errs.length, n: errs.length };
+  };
+
+  it.each(Object.keys(ETA_FACTOR))("line %s: the correction lowers the error", (line) => {
+    const before = mae(line, false), after = mae(line, true);
+    expect(before.n).toBeGreaterThan(100);
+    expect(after.mae).toBeLessThan(before.mae - 2);
+  });
+});
