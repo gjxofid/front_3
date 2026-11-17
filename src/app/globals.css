@@ -66,6 +66,9 @@ body {
   color: var(--fg);
   font-family: var(--font-sans);
   font-feature-settings: "tnum" 0;
+  /* Korean: wrap between words, not in the middle of one ("화|면") */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* Night: soft glow at the top of the screen */

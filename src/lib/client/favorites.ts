@@ -65,5 +65,6 @@ export function useFavorites() {
     if (cur.length >= MAX) return;
     write([...cur.slice(0, index), f, ...cur.slice(index)]);
   }, []);
-  return { list, has, toggle, remove, restore, max: MAX };
+  const clear = useCallback(() => write([]), []);
+  return { list, has, toggle, remove, restore, clear, max: MAX };
 }
