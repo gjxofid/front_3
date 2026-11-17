@@ -30,6 +30,24 @@ export function groupArrivals(arrivals: Arrival[]): ArrivalGroup[] {
   return [...map.values()].sort((x, y) => byEta(x.next[0], y.next[0]));
 }
 
+/**
+ * What a pin remembers. Subway: line + the side of the platform ("역삼방면"), not the
+ * destination, because trains on the same side alternate destinations (성수행, 신도림행…).
+ * Bus: the route.
+ */
+export function pinKey(g: Pick<ArrivalGroup, "mode" | "lineId" | "direction">): string {
+  if (g.mode === "bus") return `bus:${g.lineId}`;
+  const side = g.direction.split("·").pop()!.trim();
+  return `${g.lineId}|${side}`;
+}
+
+/** Pinned groups first (soonest of them first), everything else after in its usual order. */
+export function applyPin(groups: ArrivalGroup[], pin: string | undefined): ArrivalGroup[] {
+  if (!pin) return groups;
+  const on = groups.filter((g) => pinKey(g) === pin);
+  return on.length ? [...on, ...groups.filter((g) => pinKey(g) !== pin)] : groups;
+}
+
 const TIER_RANK: Record<Tier, number> = { imminent: 0, soon: 1, later: 2 };
 
 /** A card's tier is its soonest arrival's tier; cards without data go last as "later". */
@@ -54,8 +72,13 @@ export function orderCards<T extends { tier: Tier; groups: ArrivalGroup[] }>(car
     .map((x) => x.c);
 }
 
-/** Seconds left now, counting down from the value we got `elapsedSec` ago. */
-export function liveEta(a: Pick<Arrival, "etaSec" | "status">, elapsedSec: number): number | null {
+/**
+ * Seconds left now, counting down from the value we got `elapsedSec` ago.
+ * Only exact times count down. Estimated ones ("약 3분", guessed from "[3]번째 전역") stay put until
+ * the next refresh: counting them down only made them jump back up when the train hadn't moved.
+ */
+export function liveEta(a: Pick<Arrival, "etaSec" | "status"> & { etaSource?: Arrival["etaSource"] }, elapsedSec: number): number | null {
   if (a.etaSec === null || a.status === "ended" || a.status === "waiting") return a.etaSec;
+  if (a.etaSource === "estimated") return a.etaSec;
   return Math.max(0, Math.round(a.etaSec - elapsedSec));
 }

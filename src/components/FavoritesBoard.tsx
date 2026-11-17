@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { LayoutGroup, motion, AnimatePresence } from "motion/react";
-import { AlertTriangle, Bus, RefreshCw, Star } from "lucide-react";
+import { AlertTriangle, Bus, Pin, RefreshCw, Star } from "lucide-react";
 import { favKey, useFavorites, type Favorite } from "@/lib/client/favorites";
 import { REFRESH_MS, useBoard, type CardResult } from "@/lib/client/board";
 import { dataAge, useNow } from "@/lib/client/now";
-import { cardTier, groupArrivals, liveEta, orderCards, type ArrivalGroup } from "@/lib/transit/board";
+import { applyPin, cardTier, groupArrivals, liveEta, orderCards, pinKey, type ArrivalGroup } from "@/lib/transit/board";
 import { IMMINENT_SEC, type Tier } from "@/lib/transit/eta";
 import { LineBadge } from "@/components/LineBadge";
 import { RouteChip, Tags, etaText } from "@/components/ArrivalBits";
@@ -24,7 +24,7 @@ interface Card {
 const SPRING = { type: "spring", stiffness: 380, damping: 34 } as const;
 
 export function FavoritesBoard() {
-  const { list, remove, restore } = useFavorites();
+  const { list, remove, restore, setPin } = useFavorites();
   const board = useBoard(list);
   const now = useNow();
   const { show, node: toast } = useToast();
@@ -33,7 +33,8 @@ export function FavoritesBoard() {
   const cards = useMemo(() => {
     const built: Card[] = list.map((fav) => {
       const result = board.data?.[favKey(fav)];
-      const groups = result?.ok ? groupArrivals(result.arrivals) : [];
+      // a pinned line/direction (tapped by the user) goes first and decides the card size
+      const groups = result?.ok ? applyPin(groupArrivals(result.arrivals), fav.pin) : [];
       return { fav, result, groups, tier: cardTier(groups) };
     });
     return orderCards(built);
@@ -76,7 +77,8 @@ export function FavoritesBoard() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
               >
-                <FavCard card={c} now={now} receivedAt={board.dataUpdatedAt} loading={!c.result} onRemove={() => onRemove(c.fav)} />
+                <FavCard card={c} now={now} receivedAt={board.dataUpdatedAt} loading={!c.result} onRemove={() => onRemove(c.fav)}
+                  onPin={(pin) => setPin(c.fav, pin)} />
               </motion.li>
             ))}
           </AnimatePresence>
@@ -100,7 +102,9 @@ const href = (f: Favorite) => (f.kind === "subway" ? `/station/${f.id}` : `/stop
 /** Older than this, the numbers are shown faded until fresh data arrives (e.g. back from the background). */
 const OLD_SEC = 45;
 
-function FavCard({ card, now, receivedAt, loading, onRemove }: { card: Card; now: number; receivedAt: number; loading: boolean; onRemove: () => void }) {
+function FavCard({ card, now, receivedAt, loading, onRemove, onPin }: {
+  card: Card; now: number; receivedAt: number; loading: boolean; onRemove: () => void; onPin: (pin: string | null) => void;
+}) {
   const { fav, result, groups, tier } = card;
   const elapsed = dataAge(now, result?.ok ? result.fetchedAt : undefined, receivedAt);
   const old = result?.ok && elapsed > OLD_SEC;
@@ -163,20 +167,38 @@ function FavCard({ card, now, receivedAt, loading, onRemove }: { card: Card; now
       )}
 
       <div className={`transition-opacity ${old ? "opacity-50" : ""}`}>
-      {big && <Hero g={groups[0]} elapsed={elapsed} here={fav.kind === "subway" ? fav.name : "이 정류장"} />}
+      {big && (
+        <Hero g={groups[0]} elapsed={elapsed} here={fav.kind === "subway" ? fav.name : "이 정류장"}
+          layoutKey={`${favKey(fav)}:${pinKey(groups[0])}`}
+          pinned={fav.pin === pinKey(groups[0])} onUnpin={() => onPin(null)} />
+      )}
       {tier !== "later" && groups.length > 0 && (
         <motion.ul layout="position" className={`mt-2 divide-y divide-line ${big ? "border-t border-line" : ""}`}>
-          {groups.slice(big ? 1 : 0, big ? 5 : 3).map((g, i) => (
-            <GroupRow key={g.key} g={g} elapsed={elapsed} emphasis={!big && i === 0} />
-          ))}
+          {groups.slice(big ? 1 : 0, big ? 5 : 3).map((g, i) => {
+            const first = !big && i === 0;
+            const pinned = fav.pin === pinKey(g);
+            return (
+              <GroupRow key={g.key} g={g} elapsed={elapsed} emphasis={first}
+                layoutKey={`${favKey(fav)}:${pinKey(g)}`}
+                pinned={first && pinned}
+                // tapping a lower row brings that direction to the top; tapping the pinned top row un-pins it
+                onTap={() => onPin(first && pinned ? null : pinKey(g))} />
+            );
+          })}
         </motion.ul>
+      )}
+      {fav.pin && groups.length > 0 && !groups.some((g) => pinKey(g) === fav.pin) && (
+        <p className="mt-1 text-xs text-muted">고정한 방면은 지금 도착 정보가 없어요 ·{" "}
+          <button className="font-semibold underline" onClick={() => onPin(null)}>고정 해제</button></p>
       )}
       </div>
     </motion.article>
   );
 }
 
-function Hero({ g, elapsed, here }: { g: ArrivalGroup; elapsed: number; here: string }) {
+function Hero({ g, elapsed, here, layoutKey, pinned, onUnpin }: {
+  g: ArrivalGroup; elapsed: number; here: string; layoutKey: string; pinned: boolean; onUnpin: () => void;
+}) {
   const a = g.next[0];
   const left = liveEta(a, elapsed);
   // 0 → just appeared at the 3-minute mark, 1 → at the platform/stop
@@ -184,9 +206,13 @@ function Hero({ g, elapsed, here }: { g: ArrivalGroup; elapsed: number; here: st
   return (
     <motion.div layout="position" className="mt-3 pb-3">
       <div className="flex items-center gap-1.5 text-sm">
-        <RouteChip g={g} size="md" />
-        <span className="truncate font-semibold">{g.direction}</span>
+        {/* shared with the row it came from, so a tapped row visibly flies up here */}
+        <motion.span layoutId={layoutKey} className="flex min-w-0 items-center gap-1.5">
+          <RouteChip g={g} size="md" />
+          <span className="truncate font-semibold">{g.direction}</span>
+        </motion.span>
         <Tags a={a} />
+        {pinned && <PinBadge onClick={onUnpin} />}
       </div>
       <div className="mt-1 flex items-end justify-between gap-3">
         <p className="text-[44px] font-black leading-none tracking-[-0.04em] text-accent tabular-nums" aria-live="off">
@@ -215,17 +241,38 @@ function Hero({ g, elapsed, here }: { g: ArrivalGroup; elapsed: number; here: st
   );
 }
 
-function GroupRow({ g, elapsed, emphasis }: { g: ArrivalGroup; elapsed: number; emphasis: boolean }) {
+function GroupRow({ g, elapsed, emphasis, layoutKey, pinned, onTap }: {
+  g: ArrivalGroup; elapsed: number; emphasis: boolean; layoutKey: string; pinned: boolean; onTap: () => void;
+}) {
   const a = g.next[0];
   return (
-    <motion.li layout="position" className="flex items-center gap-2 py-2.5">
-      <RouteChip g={g} />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{g.direction}</span>
+    <motion.li layout="position">
+      <button
+        type="button"
+        onClick={onTap}
+        aria-label={pinned ? `${g.direction} 고정 해제` : `${g.direction} 맨 위에 고정`}
+        className="-mx-2 flex w-[calc(100%+16px)] items-center gap-2 rounded-xl px-2 py-2.5 text-left transition active:scale-[0.98] active:bg-surface-2"
+      >
+      <motion.span layoutId={layoutKey} className="flex min-w-0 flex-1 items-center gap-2">
+        <RouteChip g={g} />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{g.direction}</span>
+      </motion.span>
       <Tags a={a} />
+      {pinned && <Pin className="size-3.5 shrink-0 text-accent" aria-hidden />}
       <span className={`shrink-0 font-extrabold tabular-nums ${emphasis ? "text-[22px] text-soon" : "text-[16px]"}`}>{etaText(a, elapsed)}</span>
       {/* always reserve the column so the main times line up */}
       <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">{g.next[1] ? etaText(g.next[1], elapsed) : ""}</span>
+      </button>
     </motion.li>
+  );
+}
+
+function PinBadge({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="방면 고정 해제"
+      className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold text-accent-ink transition active:scale-95">
+      <Pin className="size-3" aria-hidden />고정
+    </button>
   );
 }
 

@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Arrival } from "@/lib/transit/types";
 import { fetchJson } from "./api";
 import { favKey, type Favorite } from "./favorites";
+import { annotateDelays } from "./delay";
 
 /** Subway quota is 1,000 calls/day, so refresh every 30 s (the countdown fills the gaps). */
 export const REFRESH_MS = 30_000;
@@ -29,7 +30,7 @@ export function useBoard(list: Favorite[]) {
       const out: Record<string, CardResult> = {};
       settled.forEach((r, i) => {
         out[favKey(list[i])] = r.status === "fulfilled"
-          ? { ok: true, arrivals: r.value.arrivals, stale: r.value.stale, fetchedAt: r.value.fetchedAt }
+          ? { ok: true, arrivals: annotateDelays(r.value.arrivals, r.value.fetchedAt), stale: r.value.stale, fetchedAt: r.value.fetchedAt }
           : { ok: false, message: (r.reason as Error)?.message ?? "정보를 불러오지 못했어요." };
       });
       return out;

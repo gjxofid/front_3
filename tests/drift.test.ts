@@ -32,3 +32,23 @@ describe("time drift fixes", () => {
     expect(dataAge(now, undefined, now - 3_000)).toBe(3);
   });
 });
+
+import { liveEta } from "@/lib/transit/board";
+import { annotateDelays } from "@/lib/client/delay";
+import type { Arrival } from "@/lib/transit/types";
+
+describe("jumps after refresh", () => {
+  it("does not count estimated times down", () => {
+    expect(liveEta({ etaSec: 150, status: "approaching", etaSource: "estimated" }, 30)).toBe(150);
+    expect(liveEta({ etaSec: 150, status: "approaching", etaSource: "exact" }, 30)).toBe(120);
+  });
+
+  it("labels a train that is later than the countdown predicted (real data from 강남)", () => {
+    const a = (eta: number) => ({ id: "1002-3473-외선", etaSec: eta, etaSource: "exact", status: "approaching" }) as Arrival;
+    annotateDelays([a(106)], 1_000_000);
+    // 31 s later the API still said 107 s: predicted 75 s, so +32 s
+    expect(annotateDelays([a(107)], 1_031_000)[0].delayedSec).toBe(32);
+    // a normal update (counted down as expected) is not labelled
+    expect(annotateDelays([a(80)], 1_061_000)[0].delayedSec).toBeUndefined();
+  });
+});
