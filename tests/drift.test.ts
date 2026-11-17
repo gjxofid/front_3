@@ -34,7 +34,6 @@ describe("time drift fixes", () => {
 });
 
 import { liveEta } from "@/lib/transit/board";
-import type { Arrival } from "@/lib/transit/types";
 
 describe("jumps after refresh", () => {
   it("does not count estimated times down", () => {
