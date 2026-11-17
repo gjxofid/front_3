@@ -95,6 +95,7 @@ export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[]
       id: `${r.subwayId}-${r.btrainNo}-${r.updnLine}`,
       mode: "subway",
       line: line.name,
+      lineId: r.subwayId,
       lineColor: line.color,
       direction: r.trainLineNm.replace(/\s*-\s*/, " · ").replace(/\s*\((급행|특급)\)\s*$/, ""),
       etaSec,
