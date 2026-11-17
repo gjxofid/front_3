@@ -38,3 +38,16 @@ export function byEta(a: Arrival, b: Arrival): number {
   if (r) return r;
   return (a.etaSec ?? Infinity) - (b.etaSec ?? Infinity);
 }
+
+/**
+ * Count arrivals down by `ageSec`: for sources whose times are relative to when *they* were
+ * fetched (bus traTime), served from a cache that is `ageSec` old.
+ */
+export function ageArrivals<T extends { etaSec: number | null; status: string }>(list: T[], ageSec: number): T[] {
+  if (ageSec <= 0) return list;
+  return list.map((a) =>
+    a.etaSec === null || a.status === "ended" || a.status === "waiting"
+      ? a
+      : { ...a, etaSec: Math.max(0, Math.round(a.etaSec - ageSec)) },
+  );
+}

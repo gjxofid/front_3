@@ -6,10 +6,11 @@
 // On an upstream error, a recently expired value is served instead (stale-if-error).
 // Memory is per server instance; the CDN `s-maxage` header adds a shared layer on top.
 
-interface Entry<T> { value: T; expires: number }
+interface Entry<T> { value: T; expires: number; storedAt: number }
 
 export interface TtlCache<T> {
-  get(key: string, load: () => Promise<T>): Promise<{ value: T; hit: boolean; stale: boolean }>;
+  /** storedAt = when the value was fetched upstream, so callers can age time-relative data. */
+  get(key: string, load: () => Promise<T>): Promise<{ value: T; hit: boolean; stale: boolean; storedAt: number }>;
   clear(): void;
 }
 
@@ -25,7 +26,7 @@ export function createTtlCache<T>({
   return {
     async get(key, load) {
       const hit = store.get(key);
-      if (hit && hit.expires > now()) return { value: hit.value, hit: true, stale: false };
+      if (hit && hit.expires > now()) return { value: hit.value, hit: true, stale: false, storedAt: hit.storedAt };
 
       let p = inflight.get(key);
       if (!p) {
@@ -35,10 +36,11 @@ export function createTtlCache<T>({
       try {
         const value = await p;
         if (store.size >= max) store.delete(store.keys().next().value as string); // drop oldest
-        store.set(key, { value, expires: now() + ttlMs });
-        return { value, hit: false, stale: false };
+        const storedAt = now();
+        store.set(key, { value, expires: storedAt + ttlMs, storedAt });
+        return { value, hit: false, stale: false, storedAt };
       } catch (err) {
-        if (hit && hit.expires + staleIfErrorMs > now()) return { value: hit.value, hit: true, stale: true };
+        if (hit && hit.expires + staleIfErrorMs > now()) return { value: hit.value, hit: true, stale: true, storedAt: hit.storedAt };
         throw err;
       }
     },

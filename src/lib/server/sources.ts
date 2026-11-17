@@ -4,6 +4,7 @@
 import "server-only";
 import { createTtlCache } from "./cache";
 import { normalizeSubway } from "@/lib/transit/subway";
+import { ageArrivals } from "@/lib/transit/eta";
 import { parseBusBody, normalizeBusArrivals, normalizeBusStops } from "@/lib/transit/bus";
 import { SourceError, type Arrival, type BusStop } from "@/lib/transit/types";
 import { cleanStationName } from "@/lib/transit/station";
@@ -70,12 +71,14 @@ const BUS_BASE = "http://ws.bus.go.kr/api/rest/stationinfo";
 
 export async function getBusArrivals(arsId: string): Promise<{ arsId: string; stopName: string | null; arrivals: Arrival[]; stale: boolean }> {
   if (!/^\d{5}$/.test(arsId)) throw new SourceError("BAD_INPUT", "정류장 번호는 숫자 5자리예요.");
-  const { value, stale } = await busArrivalCache.get(arsId, () =>
+  const { value, stale, storedAt } = await busArrivalCache.get(arsId, () =>
     getText(`${BUS_BASE}/getStationByUid?serviceKey=${key("DATA_GO_KR_SERVICE_KEY")}&arsId=${arsId}`),
   );
   const items = parseBusBody(value);
   if (!items.length) throw new SourceError("NO_DATA", "해당 정류장의 도착 정보가 없어요.");
-  return { arsId, stopName: items[0]?.stNm ?? null, arrivals: normalizeBusArrivals(items, Date.now()), stale };
+  // traTime counts from when the upstream answered; if that answer came from our cache, take its age off.
+  const arrivals = ageArrivals(normalizeBusArrivals(items, storedAt), (Date.now() - storedAt) / 1000);
+  return { arsId, stopName: items[0]?.stNm ?? null, arrivals, stale };
 }
 
 export async function searchBusStops(q: string): Promise<BusStop[]> {

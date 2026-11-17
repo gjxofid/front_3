@@ -6,7 +6,7 @@ import { LayoutGroup, motion, AnimatePresence } from "motion/react";
 import { AlertTriangle, Bus, RefreshCw, Star } from "lucide-react";
 import { favKey, useFavorites, type Favorite } from "@/lib/client/favorites";
 import { REFRESH_MS, useBoard, type CardResult } from "@/lib/client/board";
-import { useNow } from "@/lib/client/now";
+import { dataAge, useNow } from "@/lib/client/now";
 import { cardTier, groupArrivals, liveEta, orderCards, type ArrivalGroup } from "@/lib/transit/board";
 import { IMMINENT_SEC, type Tier } from "@/lib/transit/eta";
 import { LineBadge } from "@/components/LineBadge";
@@ -41,7 +41,8 @@ export function FavoritesBoard() {
 
   if (!list.length) return <EmptyState />;
 
-  // Seconds since this data arrived in the browser; drives every countdown.
+  // Seconds since this data arrived in the browser; drives the refresh ring.
+  // Each card's countdown uses its own server time instead (see FavCard).
   const elapsed = now && board.dataUpdatedAt ? Math.max(0, (now - board.dataUpdatedAt) / 1000) : 0;
 
   const onRemove = (fav: Favorite) => {
@@ -75,7 +76,7 @@ export function FavoritesBoard() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
               >
-                <FavCard card={c} elapsed={elapsed} loading={!c.result} onRemove={() => onRemove(c.fav)} />
+                <FavCard card={c} now={now} receivedAt={board.dataUpdatedAt} loading={!c.result} onRemove={() => onRemove(c.fav)} />
               </motion.li>
             ))}
           </AnimatePresence>
@@ -96,8 +97,13 @@ function withObjectParticle(word: string) {
 const displayName = (f: Favorite) => (f.kind === "subway" ? `${f.name}역` : f.name);
 const href = (f: Favorite) => (f.kind === "subway" ? `/station/${f.id}` : `/stop/${f.id}`);
 
-function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: number; loading: boolean; onRemove: () => void }) {
+/** Older than this, the numbers are shown faded until fresh data arrives (e.g. back from the background). */
+const OLD_SEC = 45;
+
+function FavCard({ card, now, receivedAt, loading, onRemove }: { card: Card; now: number; receivedAt: number; loading: boolean; onRemove: () => void }) {
   const { fav, result, groups, tier } = card;
+  const elapsed = dataAge(now, result?.ok ? result.fetchedAt : undefined, receivedAt);
+  const old = result?.ok && elapsed > OLD_SEC;
   const big = tier === "imminent" && groups.length > 0;
   const shell =
     tier === "imminent" && groups.length
@@ -127,6 +133,11 @@ function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: nu
           )}
           {fav.kind === "bus" && <span className="shrink-0 text-xs tabular-nums text-muted">{fav.id}</span>}
         </Link>
+        {old && (
+          <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-bold text-muted tabular-nums" aria-live="polite">
+            {Math.round(elapsed)}초 전 정보 · 업데이트 중
+          </span>
+        )}
         {result?.ok && result.stale && (
           <span className="flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-bold text-muted">
             <AlertTriangle className="size-3" aria-hidden />지연
@@ -151,6 +162,7 @@ function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: nu
         <motion.p layout="position" className="mt-2 text-sm text-muted">지금은 도착 예정 정보가 없어요</motion.p>
       )}
 
+      <div className={`transition-opacity ${old ? "opacity-50" : ""}`}>
       {big && <Hero g={groups[0]} elapsed={elapsed} here={fav.kind === "subway" ? fav.name : "이 정류장"} />}
       {tier !== "later" && groups.length > 0 && (
         <motion.ul layout="position" className={`mt-2 divide-y divide-line ${big ? "border-t border-line" : ""}`}>
@@ -159,6 +171,7 @@ function FavCard({ card, elapsed, loading, onRemove }: { card: Card; elapsed: nu
           ))}
         </motion.ul>
       )}
+      </div>
     </motion.article>
   );
 }

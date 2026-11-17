@@ -78,7 +78,7 @@ describe("createTtlCache", () => {
     await cache.get("k", async () => 1);
     t = 2000;
     const r = await cache.get("k", async () => { throw new Error("down"); });
-    expect(r).toEqual({ value: 1, hit: true, stale: true });
+    expect(r).toEqual({ value: 1, hit: true, stale: true, storedAt: 0 });
     t = 7000;
     await expect(cache.get("k", async () => { throw new Error("down"); })).rejects.toThrow("down");
     expect((await cache.get("k", async () => 2)).value).toBe(2);
