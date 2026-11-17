@@ -21,6 +21,8 @@ export interface Arrival {
   mode: Mode;
   /** Short label shown on the badge: "2호선", "6001". */
   line: string;
+  /** subwayId ("1002") or bus route id. */
+  lineId: string;
   lineColor: string;
   /** e.g. "성수행 · 역삼방면" or "인천공항 방면" */
   direction: string;

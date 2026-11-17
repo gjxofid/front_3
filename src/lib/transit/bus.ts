@@ -66,6 +66,7 @@ export function normalizeBusArrivals(items: Item[], now: number): Arrival[] {
         id: `${it.busRouteId}-${it[`vehId${n}`] || n}`,
         mode: "bus",
         line: it.rtNm,
+        lineId: it.busRouteId,
         lineColor: type.color,
         direction,
         etaSec: hasTime && Number.isFinite(tra) ? (status === "arriving" ? Math.min(tra, 60) : tra) : null,

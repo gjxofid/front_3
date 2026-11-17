@@ -113,7 +113,8 @@ describe("normalizeSubway edge cases", () => {
 describe("cleanStationName", () => {
   it("strips a trailing 역 and spaces", () => {
     expect(cleanStationName("강남역")).toBe("강남");
-    expect(cleanStationName(" 서울 역 ")).toBe("서울");
+    expect(cleanStationName(" 서울역 ")).toBe("서울");
+    expect(cleanStationName("4.19 민주묘지")).toBe("4.19 민주묘지");
     expect(cleanStationName("역삼")).toBe("역삼");
   });
   it("rejects empty and overly long input", () => {

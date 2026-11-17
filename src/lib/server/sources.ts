@@ -7,6 +7,10 @@ import { normalizeSubway } from "@/lib/transit/subway";
 import { parseBusBody, normalizeBusArrivals, normalizeBusStops } from "@/lib/transit/bus";
 import { SourceError, type Arrival, type BusStop } from "@/lib/transit/types";
 import { cleanStationName } from "@/lib/transit/station";
+import { resolveStation, type Station } from "@/lib/transit/stations";
+import stationList from "@/data/stations.json";
+
+const STATIONS = stationList as Station[];
 
 const TIMEOUT_MS = 8000;
 
@@ -36,14 +40,27 @@ const subwayCache = createTtlCache<unknown>({ ttlMs: 20_000, staleIfErrorMs: 120
 const busArrivalCache = createTtlCache<string>({ ttlMs: 20_000, staleIfErrorMs: 120_000 });
 const stopCache = createTtlCache<string>({ ttlMs: 24 * 3600_000, max: 1000 });
 
-export async function getSubwayArrivals(stationInput: string): Promise<{ station: string; arrivals: Arrival[]; stale: boolean }> {
-  const station = cleanStationName(stationInput);
+export async function getSubwayArrivals(
+  stationInput: string,
+  lines?: string[],
+): Promise<{ station: string; stationId: string | null; arrivals: Arrival[]; stale: boolean }> {
+  const cleaned = cleanStationName(stationInput);
+  // "천호" -> "천호(풍납토성)" etc.: use the name verified against the live API when we know the station
+  const known = resolveStation(STATIONS, cleaned, lines);
+  if (known?.realtime === false) {
+    throw new SourceError("NO_DATA", `${known.name}역은 실시간 도착 정보가 제공되지 않는 역이에요 (서울시 구간만 제공).`);
+  }
+  const station = known?.apiName ?? cleaned;
   const { value, stale } = await subwayCache.get(station, async () => {
     const url = `http://swopenapi.seoul.go.kr/api/subway/${key("SEOUL_SUBWAY_API_KEY")}/json/realtimeStationArrival/0/40/${encodeURIComponent(station)}`;
     const body = await getText(url);
     try { return JSON.parse(body); } catch { throw new SourceError("UPSTREAM", "지하철 정보 응답 형식이 예상과 달라요."); }
   });
-  return { station, arrivals: normalizeSubway(value as Parameters<typeof normalizeSubway>[0], Date.now()), stale };
+  let arrivals = normalizeSubway(value as Parameters<typeof normalizeSubway>[0], Date.now());
+  // Two different stations share this name (양평): the API mixes them, so keep this station's lines
+  const keep = known?.ambiguous ? known.lines : lines?.length ? lines : null;
+  if (keep) arrivals = arrivals.filter((a) => keep.includes(a.lineId));
+  return { station: known?.name ?? station, stationId: known?.id ?? null, arrivals, stale };
 }
 
 const BUS_BASE = "http://ws.bus.go.kr/api/rest/stationinfo";
