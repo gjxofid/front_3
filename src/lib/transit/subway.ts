@@ -85,7 +85,32 @@ function rawTiming(r: RawSubwayRow): { sec: number | null; source: EtaSource; st
   return { sec: null, source: "unknown", status: "running" };
 }
 
-export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[] {
+/**
+ * Measured live (강남, 2026-11-17): `recptnDt` is re-stamped every ~16 s, but `barvlDt` keeps the
+ * same value for 30-50 s until the train reports a new position. Treating recptnDt as "when
+ * barvlDt was true" made every refresh jump the time back up. So the countdown is anchored to the
+ * first time we saw this train with this exact position/value; `anchors` keeps those first sightings.
+ */
+export type AnchorStore = Map<string, number>;
+
+const anchorKey = (r: RawSubwayRow) =>
+  `${r.subwayId}|${r.btrainNo}|${r.updnLine}|${r.barvlDt}|${r.arvlCd}|${r.arvlMsg3 ?? ""}`;
+
+function anchoredObservedAt(r: RawSubwayRow, observedAt: number, anchors?: AnchorStore): number {
+  if (!anchors) return observedAt;
+  const k = anchorKey(r);
+  const first = anchors.get(k);
+  if (first !== undefined && first <= observedAt) return first;
+  anchors.set(k, observedAt);
+  return observedAt;
+}
+
+/** Drop sightings older than `maxAgeMs` so the store stays small on a long-lived server. */
+export function pruneAnchors(anchors: AnchorStore, now: number, maxAgeMs = 15 * 60_000) {
+  for (const [k, t] of anchors) if (now - t > maxAgeMs) anchors.delete(k);
+}
+
+export function normalizeSubway(json: RawSubwayResponse, now: number, anchors?: AnchorStore): Arrival[] {
   const code = json.errorMessage?.code ?? json.code;
   if (code === "INFO-200") throw new SourceError("NO_DATA", "해당 역의 도착 정보가 없어요. 역 이름을 확인해 주세요.");
   if (code && code.startsWith("ERROR") ) throw new SourceError("UPSTREAM", json.errorMessage?.message ?? json.message ?? "지하철 정보를 불러오지 못했어요.");
@@ -98,7 +123,8 @@ export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[]
     if (!timing) continue;
 
     const parsed = parseKst(r.recptnDt);
-    const observedAt = Number.isNaN(parsed) ? now : Math.min(parsed, now); // clock skew: never in the future
+    const stamped = Number.isNaN(parsed) ? now : Math.min(parsed, now); // clock skew: never in the future
+    const observedAt = anchoredObservedAt(r, stamped, anchors);
     const lagSec = Math.max(0, Math.round((now - observedAt) / 1000));
 
     // A train shown as "arriving" in data that is over 90s old has most likely left.

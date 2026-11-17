@@ -52,3 +52,42 @@ describe("jumps after refresh", () => {
     expect(annotateDelays([a(80)], 1_061_000)[0].delayedSec).toBeUndefined();
   });
 });
+
+import { normalizeSubway, pruneAnchors, type AnchorStore } from "@/lib/transit/subway";
+
+describe("subway countdown anchored to the first sighting", () => {
+  // Shape of the live 강남 data measured on 2026-11-17: recptnDt re-stamped every 16 s, barvlDt unchanged.
+  const row = (recptn: string, barvlDt: string, msg3 = "방배") => ({
+    subwayId: "1002", updnLine: "내선", trainLineNm: "성수행 - 역삼방면", statnNm: "강남", btrainNo: "2481",
+    barvlDt, recptnDt: `2026-11-17 ${recptn}`, arvlMsg2: "4분 30초 후", arvlMsg3: msg3, arvlCd: "99",
+    ordkey: "11003성수0", btrainSttus: "일반", lstcarAt: "0",
+  });
+  const kst = (t: string) => Date.parse(`2026-11-17T${t}+09:00`);
+  const eta = (r: ReturnType<typeof row>, now: number, anchors?: AnchorStore) =>
+    normalizeSubway({ errorMessage: { code: "INFO-000" }, realtimeArrivalList: [r] } as never, now, anchors)[0].etaSec;
+
+  it("without anchors every refresh jumps back up (the bug)", () => {
+    expect(eta(row("22:52:52", "270"), kst("22:52:53"))).toBe(269);
+    expect(eta(row("22:53:24", "270"), kst("22:53:25"))).toBe(269); // 32 s later, same number again
+  });
+
+  it("with anchors the time keeps going down while the source repeats itself", () => {
+    const anchors: AnchorStore = new Map();
+    expect(eta(row("22:52:52", "270"), kst("22:52:53"), anchors)).toBe(269);
+    expect(eta(row("22:53:08", "270"), kst("22:53:09"), anchors)).toBe(253);
+    expect(eta(row("22:53:24", "270"), kst("22:53:25"), anchors)).toBe(237);
+    // the train reports a new position: a new anchor
+    expect(eta(row("22:53:40", "180", "서초"), kst("22:53:41"), anchors)).toBe(179);
+    pruneAnchors(anchors, kst("23:30:00"));
+    expect(anchors.size).toBe(0);
+  });
+
+  it("a manual refresh can skip a cache entry that is still inside its TTL", async () => {
+    let t = 0;
+    const c = createTtlCache<number>({ ttlMs: 10_000, now: () => t });
+    await c.get("k", async () => 1);
+    t = 5_000;
+    expect((await c.get("k", async () => 2)).value).toBe(1);
+    expect((await c.get("k", async () => 3, { maxAgeMs: 3_000 })).value).toBe(3);
+  });
+});

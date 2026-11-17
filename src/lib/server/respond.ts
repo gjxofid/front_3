@@ -11,7 +11,9 @@ const STATUS: Record<SourceError["code"], number> = {
 /** JSON response with a CDN cache header so many users share one upstream call. */
 export function ok(data: unknown, sMaxAge: number) {
   return Response.json(data, {
-    headers: { "Cache-Control": `public, s-maxage=${sMaxAge}, stale-while-revalidate=${sMaxAge}` },
+    headers: {
+      "Cache-Control": sMaxAge > 0 ? `public, s-maxage=${sMaxAge}, stale-while-revalidate=${sMaxAge}` : "no-store",
+    },
   });
 }
 

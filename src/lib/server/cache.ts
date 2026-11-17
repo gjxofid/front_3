@@ -10,7 +10,7 @@ interface Entry<T> { value: T; expires: number; storedAt: number }
 
 export interface TtlCache<T> {
   /** storedAt = when the value was fetched upstream, so callers can age time-relative data. */
-  get(key: string, load: () => Promise<T>): Promise<{ value: T; hit: boolean; stale: boolean; storedAt: number }>;
+  get(key: string, load: () => Promise<T>, opts?: { maxAgeMs?: number }): Promise<{ value: T; hit: boolean; stale: boolean; storedAt: number }>;
   clear(): void;
 }
 
@@ -24,9 +24,11 @@ export function createTtlCache<T>({
   const inflight = new Map<string, Promise<T>>();
 
   return {
-    async get(key, load) {
+    async get(key, load, opts) {
       const hit = store.get(key);
-      if (hit && hit.expires > now()) return { value: hit.value, hit: true, stale: false, storedAt: hit.storedAt };
+      // maxAgeMs: the caller wants something at most this old (manual refresh), even inside the TTL
+      const fresh = hit && hit.expires > now() && (opts?.maxAgeMs === undefined || now() - hit.storedAt <= opts.maxAgeMs);
+      if (hit && fresh) return { value: hit.value, hit: true, stale: false, storedAt: hit.storedAt };
 
       let p = inflight.get(key);
       if (!p) {
