@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { LayoutGroup, motion, AnimatePresence } from "motion/react";
 import { AlertTriangle, Bus, ChevronRight, Pin, RefreshCw, Star } from "lucide-react";
 import { favKey, useFavorites, type Favorite } from "@/lib/client/favorites";
-import { REFRESH_MS, useBoard, type CardResult } from "@/lib/client/board";
+import { markFresh, REFRESH_MS, useBoard, type CardResult } from "@/lib/client/board";
 import { dataAge, useNow } from "@/lib/client/now";
 import { applyPin, cardTier, groupArrivals, liveEta, orderCards, pinKey, type ArrivalGroup } from "@/lib/transit/board";
 import { IMMINENT_SEC, type Tier } from "@/lib/transit/eta";
@@ -61,7 +61,7 @@ export function FavoritesBoard() {
         <RefreshButton
           progress={board.dataUpdatedAt ? Math.min(1, elapsed / (REFRESH_MS / 1000)) : 0}
           spinning={board.isFetching}
-          onClick={() => board.refetch()}
+          onClick={() => { markFresh(); board.refetch(); }}
         />
       </div>
 

@@ -3,7 +3,7 @@
 
 import "server-only";
 import { createTtlCache } from "./cache";
-import { normalizeSubway } from "@/lib/transit/subway";
+import { normalizeSubway, pruneAnchors, type AnchorStore } from "@/lib/transit/subway";
 import { ageArrivals } from "@/lib/transit/eta";
 import { parseBusBody, normalizeBusArrivals, normalizeBusStops } from "@/lib/transit/bus";
 import { SourceError, type Arrival, type BusStop } from "@/lib/transit/types";
@@ -40,13 +40,17 @@ async function getText(url: string): Promise<string> {
 }
 
 // Raw upstream payloads are cached; normalization runs per request so lag correction uses the current time.
-const subwayCache = createTtlCache<unknown>({ ttlMs: 20_000, staleIfErrorMs: 120_000 });
-const busArrivalCache = createTtlCache<string>({ ttlMs: 20_000, staleIfErrorMs: 120_000 });
+const subwayCache = createTtlCache<unknown>({ ttlMs: 10_000, staleIfErrorMs: 120_000 });
+const subwayAnchors: AnchorStore = new Map();
+/** A manual refresh may skip the cache, but never more often than this per station. */
+const FORCED_MIN_AGE_MS = 3_000;
+const busArrivalCache = createTtlCache<string>({ ttlMs: 10_000, staleIfErrorMs: 120_000 });
 const stopCache = createTtlCache<string>({ ttlMs: 24 * 3600_000, max: 1000 });
 
 export async function getSubwayArrivals(
   stationInput: string,
   lines?: string[],
+  opts: { fresh?: boolean } = {},
 ): Promise<{ station: string; stationId: string | null; arrivals: Arrival[]; stale: boolean }> {
   const cleaned = cleanStationName(stationInput);
   // "천호" -> "천호(풍납토성)" etc.: use the name verified against the live API when we know the station
@@ -59,8 +63,10 @@ export async function getSubwayArrivals(
     const url = `http://swopenapi.seoul.go.kr/api/subway/${key("SEOUL_SUBWAY_API_KEY")}/json/realtimeStationArrival/0/40/${encodeURIComponent(station)}`;
     const body = await getText(url);
     try { return JSON.parse(body); } catch { throw new SourceError("UPSTREAM", "지하철 정보 응답 형식이 예상과 달라요."); }
-  });
-  let arrivals = normalizeSubway(value as Parameters<typeof normalizeSubway>[0], Date.now());
+  }, opts.fresh ? { maxAgeMs: FORCED_MIN_AGE_MS } : undefined);
+  const now = Date.now();
+  pruneAnchors(subwayAnchors, now);
+  let arrivals = normalizeSubway(value as Parameters<typeof normalizeSubway>[0], now, subwayAnchors);
   // Two different stations share this name (양평): the API mixes them, so keep this station's lines
   const keep = known?.ambiguous ? known.lines : lines?.length ? lines : null;
   if (keep) arrivals = arrivals.filter((a) => keep.includes(a.lineId));
@@ -69,10 +75,11 @@ export async function getSubwayArrivals(
 
 const BUS_BASE = "http://ws.bus.go.kr/api/rest/stationinfo";
 
-export async function getBusArrivals(arsId: string): Promise<{ arsId: string; stopName: string | null; arrivals: Arrival[]; stale: boolean }> {
+export async function getBusArrivals(arsId: string, opts: { fresh?: boolean } = {}): Promise<{ arsId: string; stopName: string | null; arrivals: Arrival[]; stale: boolean }> {
   if (!/^\d{5}$/.test(arsId)) throw new SourceError("BAD_INPUT", "정류장 번호는 숫자 5자리예요.");
   const { value, stale, storedAt } = await busArrivalCache.get(arsId, () =>
     getText(`${BUS_BASE}/getStationByUid?serviceKey=${key("DATA_GO_KR_SERVICE_KEY")}&arsId=${arsId}`),
+    opts.fresh ? { maxAgeMs: FORCED_MIN_AGE_MS } : undefined,
   );
   const items = parseBusBody(value);
   if (!items.length) throw new SourceError("NO_DATA", "해당 정류장의 도착 정보가 없어요.");

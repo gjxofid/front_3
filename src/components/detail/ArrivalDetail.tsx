@@ -21,6 +21,9 @@ import { useToast } from "@/components/Toast";
 import { ApproachStrip } from "@/components/ApproachStrip";
 
 const STATIONS = stationsData as Station[];
+// refresh button → newest data (skips caches); see markFresh in lib/client/board
+let detailFresh = false;
+const takeDetailFresh = () => { const f = detailFresh; detailFresh = false; return f; };
 type Data = { arrivals: Arrival[]; stale: boolean; stopName?: string | null; fetchedAt?: number };
 
 export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string }) {
@@ -32,7 +35,7 @@ export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string
   const q = useQuery({
     queryKey: ["arrivals", kind, id],
     queryFn: async ({ signal }) => {
-      const d = (await fetchArrivals({ kind, id }, signal)) as Data;
+      const d = (await fetchArrivals({ kind, id }, signal, takeDetailFresh())) as Data;
       return { ...d, arrivals: annotateDelays(d.arrivals, d.fetchedAt) };
     },
     enabled: kind === "bus" ? /^\d{5}$/.test(id) : !!station,
@@ -72,7 +75,7 @@ export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string
         }
         actions={
           <>
-            <button type="button" onClick={() => q.refetch()} aria-label="지금 새로고침" className="grid size-11 place-items-center rounded-full text-muted transition active:scale-90">
+            <button type="button" onClick={() => { detailFresh = true; q.refetch(); }} aria-label="지금 새로고침" className="grid size-11 place-items-center rounded-full text-muted transition active:scale-90">
               <RefreshCw className={`size-5 ${q.isFetching ? "animate-spin" : ""}`} aria-hidden />
             </button>
             <FavoriteToggle fav={fav} onLimit={() => show("즐겨찾기는 최대 20개까지 담을 수 있어요")} className="bg-surface shadow-card" />

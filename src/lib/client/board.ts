@@ -15,18 +15,27 @@ export type CardResult =
   | { ok: true; arrivals: Arrival[]; stale: boolean; fetchedAt?: number }
   | { ok: false; message: string };
 
-export async function fetchArrivals(fav: Pick<Favorite, "kind" | "id">, signal?: AbortSignal) {
-  const url = fav.kind === "subway"
+export async function fetchArrivals(fav: Pick<Favorite, "kind" | "id">, signal?: AbortSignal, fresh = false) {
+  const url = (fav.kind === "subway"
     ? `/api/subway/arrivals?station=${encodeURIComponent(fav.id)}`
-    : `/api/bus/arrivals?arsId=${encodeURIComponent(fav.id)}`;
+    : `/api/bus/arrivals?arsId=${encodeURIComponent(fav.id)}`) + (fresh ? "&fresh=1" : "");
   return fetchJson<{ arrivals: Arrival[]; stale: boolean; fetchedAt?: number }>(url, signal);
 }
+
+/**
+ * The refresh button asks for the newest data (skipping the server and CDN caches); the automatic
+ * 30-second refresh may be served from them. One flag, read by the next fetch.
+ */
+let wantFresh = false;
+export function markFresh() { wantFresh = true; }
+function takeFresh() { const f = wantFresh; wantFresh = false; return f; }
 
 export function useBoard(list: Favorite[]) {
   return useQuery({
     queryKey: ["board", list.map(favKey).sort()],
     queryFn: async ({ signal }) => {
-      const settled = await Promise.allSettled(list.map((f) => fetchArrivals(f, signal)));
+      const fresh = takeFresh();
+      const settled = await Promise.allSettled(list.map((f) => fetchArrivals(f, signal, fresh)));
       const out: Record<string, CardResult> = {};
       settled.forEach((r, i) => {
         out[favKey(list[i])] = r.status === "fulfilled"
