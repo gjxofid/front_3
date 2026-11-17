@@ -34,7 +34,6 @@ describe("time drift fixes", () => {
 });
 
 import { liveEta } from "@/lib/transit/board";
-import { annotateDelays } from "@/lib/client/delay";
 import type { Arrival } from "@/lib/transit/types";
 
 describe("jumps after refresh", () => {
@@ -43,52 +42,51 @@ describe("jumps after refresh", () => {
     expect(liveEta({ etaSec: 150, status: "approaching", etaSource: "exact" }, 30)).toBe(120);
   });
 
-  it("keeps counting down while the source repeats itself, accepts real news (live 강남 values)", () => {
-    const a = (id: string, eta: number, at: string | null = "방배", stopsAway = 3) =>
-      ({ id, etaSec: eta, etaSource: "exact", status: "approaching", stopsAway, at }) as Arrival;
-    // what the deployed API returned 22:58:14 → 22:58:30 → 22:58:45 (another server answered +10 s)
-    expect(annotateDelays([a("t1", 52)], 1_000_000)[0].etaSec).toBe(52);
-    expect(annotateDelays([a("t1", 62)], 1_016_000)[0].etaSec).toBe(36); // no new position: no jump up
-    expect(annotateDelays([a("t1", 46)], 1_031_000)[0].etaSec).toBe(21);
-    // the train reports a new position and is clearly later than we counted: shown, and labelled
-    const moved = annotateDelays([a("t1", 60, "서초", 2)], 1_046_000)[0];
-    expect(moved.etaSec).toBe(60);
-    expect(moved.delayedSec).toBe(54);
-    // a normal update (sooner than predicted) is taken as is
-    const t2 = annotateDelays([a("t2", 300)], 2_000_000)[0];
-    expect(annotateDelays([{ ...t2, etaSec: 200, at: "서초", stopsAway: 2 }], 2_030_000)[0]).toMatchObject({ etaSec: 200 });
+});
+
+import { normalizeSubway } from "@/lib/transit/subway";
+import polls from "./fixtures/gangnam_polls_20261117.json";
+
+describe("subway ETA model, checked against real arrivals (강남, 2026-11-17, 44 polls, 3 trains)", () => {
+  // For every train that reached 도착 during the recording, compare each earlier prediction
+  // (when the screen said it would arrive) with when it actually did.
+  type Poll = { fetchedAt: number; rows: Record<string, string>[] };
+  const errors = (predict: (row: Record<string, string>, fetchedAt: number) => number | null) => {
+    const byTrain = new Map<string, { t: number; row: Record<string, string> }[]>();
+    for (const p of polls as Poll[]) for (const row of p.rows) {
+      const k = `${row.subwayId}|${row.btrainNo}|${row.updnLine}`;
+      byTrain.set(k, [...(byTrain.get(k) ?? []), { t: p.fetchedAt, row }]);
+    }
+    const out: number[] = [];
+    for (const samples of byTrain.values()) {
+      // arrival = first 도착 (somewhere in the 14 s before that poll) or, failing that, first 진입 + ~8 s
+      const arrived = samples.find((s) => s.row.arvlCd === "1");
+      const entering = samples.find((s) => s.row.arvlCd === "0");
+      if (!arrived && !entering) continue;
+      const actual = arrived ? arrived.t - 7_000 : entering!.t + 8_000;
+      for (const s of samples) {
+        if (s.t >= actual || Number(s.row.barvlDt) <= 0 || actual - s.t > 900_000) continue;
+        const at = predict(s.row, s.t);
+        if (at !== null) out.push((at - actual) / 1000);
+      }
+    }
+    return out;
+  };
+  const mae = (e: number[]) => e.reduce((a, b) => a + Math.abs(b), 0) / e.length;
+
+  it("our model (count from the fetch) beats counting from recptnDt", () => {
+    const ours = errors((row, t) => {
+      const a = normalizeSubway({ errorMessage: { code: "INFO-000" }, realtimeArrivalList: [row] } as never, t)[0];
+      return a?.etaSec == null ? null : t + a.etaSec * 1000;
+    });
+    const fromRecptn = errors((row, t) => Math.min(Date.parse(row.recptnDt.replace(" ", "T") + "+09:00"), t) + Number(row.barvlDt) * 1000);
+    expect(ours.length).toBeGreaterThan(50);
+    expect(mae(ours)).toBeLessThan(40);          // measured 37.7 s
+    expect(mae(ours)).toBeLessThan(mae(fromRecptn) - 15); // recptnDt-based was 56.8 s
   });
 });
 
-import { normalizeSubway, pruneAnchors, type AnchorStore } from "@/lib/transit/subway";
-
-describe("subway countdown anchored to the first sighting", () => {
-  // Shape of the live 강남 data measured on 2026-11-17: recptnDt re-stamped every 16 s, barvlDt unchanged.
-  const row = (recptn: string, barvlDt: string, msg3 = "방배") => ({
-    subwayId: "1002", updnLine: "내선", trainLineNm: "성수행 - 역삼방면", statnNm: "강남", btrainNo: "2481",
-    barvlDt, recptnDt: `2026-11-17 ${recptn}`, arvlMsg2: "4분 30초 후", arvlMsg3: msg3, arvlCd: "99",
-    ordkey: "11003성수0", btrainSttus: "일반", lstcarAt: "0",
-  });
-  const kst = (t: string) => Date.parse(`2026-11-17T${t}+09:00`);
-  const eta = (r: ReturnType<typeof row>, now: number, anchors?: AnchorStore) =>
-    normalizeSubway({ errorMessage: { code: "INFO-000" }, realtimeArrivalList: [r] } as never, now, anchors)[0].etaSec;
-
-  it("without anchors every refresh jumps back up (the bug)", () => {
-    expect(eta(row("22:52:52", "270"), kst("22:52:53"))).toBe(269);
-    expect(eta(row("22:53:24", "270"), kst("22:53:25"))).toBe(269); // 32 s later, same number again
-  });
-
-  it("with anchors the time keeps going down while the source repeats itself", () => {
-    const anchors: AnchorStore = new Map();
-    expect(eta(row("22:52:52", "270"), kst("22:52:53"), anchors)).toBe(269);
-    expect(eta(row("22:53:08", "270"), kst("22:53:09"), anchors)).toBe(253);
-    expect(eta(row("22:53:24", "270"), kst("22:53:25"), anchors)).toBe(237);
-    // the train reports a new position: a new anchor
-    expect(eta(row("22:53:40", "180", "서초"), kst("22:53:41"), anchors)).toBe(179);
-    pruneAnchors(anchors, kst("23:30:00"));
-    expect(anchors.size).toBe(0);
-  });
-
+describe("cache", () => {
   it("a manual refresh can skip a cache entry that is still inside its TTL", async () => {
     let t = 0;
     const c = createTtlCache<number>({ ttlMs: 10_000, now: () => t });

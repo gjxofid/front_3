@@ -37,8 +37,6 @@ export interface Arrival {
   stopsAway: number | null;
   /** Name of the station/stop the vehicle is at or last passed, when the source says. */
   at: string | null;
-  /** Set in the browser: how much later than our countdown predicted this train now is (seconds). */
-  delayedSec?: number;
   express: boolean;
   isLast: boolean;
   /** When the source generated this data (ms). Used to show "N초 전 정보". */
