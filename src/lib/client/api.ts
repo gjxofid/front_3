@@ -10,7 +10,9 @@ export class ApiError extends Error {
 export async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, { signal });
+    // no-store: the CDN answers with a bare "Cache-Control: public", which some browsers (Safari)
+    // keep and replay after the app is closed and reopened — old times shown as new.
+    res = await fetch(url, { signal, cache: "no-store" });
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
     throw new ApiError("NETWORK", "인터넷 연결을 확인해 주세요.", 0);
