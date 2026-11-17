@@ -30,18 +30,18 @@ describe("normalizeSubway with a real Gangnam response", () => {
     expect(byNo("2383").direction).toBe("성수행 · 역삼방면");
   });
 
-  it("subtracts the data lag from an exact arrival time", () => {
-    // Line 2 data generated at 19:12:56, i.e. 296 s before NOW; barvlDt was 420
+  it("counts barvlDt from the fetch, not from recptnDt (measured: see tests/drift + docs/eta-accuracy.md)", () => {
+    // Line 2 row stamped 296 s before NOW with barvlDt 420: still 420 from the moment we fetched it
     const t = byNo("2385");
     expect(t.etaSource).toBe("exact");
-    expect(t.etaSec).toBe(420 - 296);
+    expect(t.etaSec).toBe(420);
   });
 
   it("estimates '[2]번째 전역' when barvlDt is 0", () => {
     // barvlDt "0" in the raw data even though the train is two stations away
     const t = byNo("13");
     expect(t.etaSource).toBe("estimated");
-    expect(t.etaSec).toBe(2 * 120 - 10);
+    expect(t.etaSec).toBe(2 * 120);
   });
 
   it("treats arvlCd 1 (도착) as a confirmed arrival", () => {

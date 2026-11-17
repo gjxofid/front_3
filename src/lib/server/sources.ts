@@ -3,7 +3,7 @@
 
 import "server-only";
 import { createTtlCache } from "./cache";
-import { normalizeSubway, pruneAnchors, type AnchorStore } from "@/lib/transit/subway";
+import { normalizeSubway } from "@/lib/transit/subway";
 import { ageArrivals } from "@/lib/transit/eta";
 import { parseBusBody, normalizeBusArrivals, normalizeBusStops } from "@/lib/transit/bus";
 import { SourceError, type Arrival, type BusStop } from "@/lib/transit/types";
@@ -41,7 +41,6 @@ async function getText(url: string): Promise<string> {
 
 // Raw upstream payloads are cached; normalization runs per request so lag correction uses the current time.
 const subwayCache = createTtlCache<unknown>({ ttlMs: 10_000, staleIfErrorMs: 120_000 });
-const subwayAnchors: AnchorStore = new Map();
 /** A manual refresh may skip the cache, but never more often than this per station. */
 const FORCED_MIN_AGE_MS = 3_000;
 const busArrivalCache = createTtlCache<string>({ ttlMs: 10_000, staleIfErrorMs: 120_000 });
@@ -59,14 +58,14 @@ export async function getSubwayArrivals(
     throw new SourceError("NO_DATA", `${known.name}역은 실시간 도착 정보가 제공되지 않는 역이에요 (서울시 구간만 제공).`);
   }
   const station = known?.apiName ?? cleaned;
-  const { value, stale } = await subwayCache.get(station, async () => {
+  const { value, stale, storedAt } = await subwayCache.get(station, async () => {
     const url = `http://swopenapi.seoul.go.kr/api/subway/${key("SEOUL_SUBWAY_API_KEY")}/json/realtimeStationArrival/0/40/${encodeURIComponent(station)}`;
     const body = await getText(url);
     try { return JSON.parse(body); } catch { throw new SourceError("UPSTREAM", "지하철 정보 응답 형식이 예상과 달라요."); }
   }, opts.fresh ? { maxAgeMs: FORCED_MIN_AGE_MS } : undefined);
   const now = Date.now();
-  pruneAnchors(subwayAnchors, now);
-  let arrivals = normalizeSubway(value as Parameters<typeof normalizeSubway>[0], now, subwayAnchors);
+  // barvlDt counts from the upstream fetch; if that came from our cache, take the cache age off
+  let arrivals = ageArrivals(normalizeSubway(value as Parameters<typeof normalizeSubway>[0], now), (now - storedAt) / 1000);
   // Two different stations share this name (양평): the API mixes them, so keep this station's lines
   const keep = known?.ambiguous ? known.lines : lines?.length ? lines : null;
   if (keep) arrivals = arrivals.filter((a) => keep.includes(a.lineId));
