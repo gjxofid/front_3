@@ -13,14 +13,15 @@
   --surface: #ffffff;
   --surface-2: #eef0f3;
   --fg: #0f1115;
-  --muted: #6b7280;
+  --muted: #5b6370;      /* ≥5:1 on every light surface */
   --line: #e3e6ea;
-  --accent: #ff4d2e;      /* imminent arrival */
+  --accent: #e5391b;      /* imminent arrival; ≥3:1 for icons and big numbers */
+  --accent-ink: #cc3214;  /* accent for small text, ≥4.5:1 */
   --accent-soft: #ffece7;
   --soon: #2f6bff;        /* arriving within 10 minutes */
   --soon-soft: #e8efff;
   --shadow: 0 1px 2px rgb(15 17 21 / 0.06), 0 8px 24px rgb(15 17 21 / 0.06);
-  --glow: 0 10px 30px -8px rgb(255 77 46 / 0.35);
+  --glow: 0 10px 30px -8px rgb(229 57 27 / 0.35);
   color-scheme: light;
 }
 
@@ -32,6 +33,7 @@
   --muted: #8b95a1;
   --line: #232a33;
   --accent: #ff6a4d;
+  --accent-ink: #ff6a4d;
   --accent-soft: #3a1710;
   --soon: #6b95ff;
   --soon-soft: #142347;
@@ -49,6 +51,7 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
   --color-soon: var(--soon);
   --color-soon-soft: var(--soon-soft);

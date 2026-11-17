@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardTier, groupArrivals, liveEta, orderCards } from "@/lib/transit/board";
+import { textOn } from "@/lib/transit/lines";
 import type { Arrival } from "@/lib/transit/types";
 
 let n = 0;
@@ -62,5 +63,15 @@ describe("liveEta", () => {
     expect(liveEta({ etaSec: 100, status: "running" }, 30)).toBe(70);
     expect(liveEta({ etaSec: 10, status: "running" }, 30)).toBe(0);
     expect(liveEta({ etaSec: null, status: "waiting" }, 30)).toBeNull();
+  });
+});
+
+describe("textOn", () => {
+  it("keeps white on dark line colours and switches to dark text on light ones", () => {
+    expect(textOn("#0052A4")).toBe("#ffffff"); // 1호선
+    expect(textOn("#00A84D")).toBe("#ffffff"); // 2호선
+    expect(textOn("#FABE00")).toBe("#111111"); // 수인분당
+    expect(textOn("#B0CE18")).toBe("#111111"); // 우이신설
+    expect(textOn("#BDB092")).toBe("#111111"); // 9호선
   });
 });

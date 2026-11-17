@@ -46,7 +46,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
   return (
     <>
       {text.slice(0, i)}
-      <mark className="bg-transparent font-extrabold text-accent">{text.slice(i, i + term.length)}</mark>
+      <mark className="bg-transparent font-extrabold text-accent-ink">{text.slice(i, i + term.length)}</mark>
       {text.slice(i + term.length)}
     </>
   );
@@ -185,9 +185,11 @@ export function SearchScreen() {
             </Row>
           ))}
           {stops.length > busLimit && (
-            <button onClick={() => setBusLimit((n) => n + BUS_PAGE)} className="mt-1 w-full rounded-2xl py-3 text-sm font-semibold text-muted">
-              {stops.length - busLimit}개 더 보기
-            </button>
+            <li>
+              <button onClick={() => setBusLimit((n) => n + BUS_PAGE)} className="w-full py-3 text-sm font-semibold text-muted">
+                {stops.length - busLimit}개 더 보기
+              </button>
+            </li>
           )}
         </Section>
       )}

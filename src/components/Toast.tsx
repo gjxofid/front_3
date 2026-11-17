@@ -29,7 +29,7 @@ export function useToast() {
             {toast.action && (
               <button
                 onClick={() => { toast.action!.onClick(); clearTimeout(timer.current); setToast(null); }}
-                className="rounded-full bg-bg/15 px-3 py-1 font-bold text-accent"
+                className="rounded-full bg-bg px-3 py-1 font-bold text-fg"
               >
                 {toast.action.label}
               </button>

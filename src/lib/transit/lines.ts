@@ -44,3 +44,21 @@ const BUS: Record<string, { kind: string; color: string }> = {
 export function busRouteType(code: string) {
   return BUS[code] ?? { kind: "버스", color: "#8A8F98" };
 }
+
+function luminance(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Text colour for a line-coloured badge. White keeps the familiar signage look, but light line
+ * colours (수인분당 yellow, 우이신설 lime, 9호선 beige…) can't carry white text, so they get dark text.
+ * Threshold 3:1: badges are short bold labels and the full line name is always available as well.
+ */
+export function textOn(hex: string): "#ffffff" | "#111111" {
+  const contrastWithWhite = 1.05 / (luminance(hex) + 0.05);
+  return contrastWithWhite >= 3 ? "#ffffff" : "#111111";
+}
