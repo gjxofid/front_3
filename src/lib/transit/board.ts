@@ -73,12 +73,24 @@ export function orderCards<T extends { tier: Tier; groups: ArrivalGroup[] }>(car
 }
 
 /**
- * Seconds left now, counting down from the value we got `elapsedSec` ago.
- * Only exact times count down. Estimated ones ("약 3분", guessed from "[3]번째 전역") stay put until
- * the next refresh: counting them down only made them jump back up when the train hadn't moved.
+ * Subway countdown speed between refreshes. The source repeats the same "남은 시간" for 30-50 s
+ * while a train sits at a station, so counting down 1 s per second made every refresh jump back
+ * up (up to 15 s, 70 of 82 refreshes in the 강남 recording). At 1/4 speed the jumps are at most
+ * ~4 s and the average error is the same (36 vs 38 s): see docs/eta-accuracy.md.
  */
-export function liveEta(a: Pick<Arrival, "etaSec" | "status"> & { etaSource?: Arrival["etaSource"] }, elapsedSec: number): number | null {
+export const SUBWAY_COUNTDOWN_RATE = 0.25;
+
+/**
+ * Seconds left now, counting down from the value we got `elapsedSec` ago.
+ * Estimated times ("약 3분", guessed from "[3]번째 전역") stay put until the next refresh.
+ * Exact subway times count down slowly (see above); bus times in real seconds.
+ */
+export function liveEta(
+  a: Pick<Arrival, "etaSec" | "status"> & { etaSource?: Arrival["etaSource"]; mode?: Arrival["mode"] },
+  elapsedSec: number,
+): number | null {
   if (a.etaSec === null || a.status === "ended" || a.status === "waiting") return a.etaSec;
   if (a.etaSource === "estimated") return a.etaSec;
-  return Math.max(0, Math.round(a.etaSec - elapsedSec));
+  const rate = a.mode === "subway" ? SUBWAY_COUNTDOWN_RATE : 1;
+  return Math.max(0, Math.round(a.etaSec - elapsedSec * rate));
 }
