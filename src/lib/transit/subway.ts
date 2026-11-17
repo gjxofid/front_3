@@ -25,6 +25,21 @@ interface RawSubwayRow {
   arvlMsg3?: string | null;
   arvlCd: string;
   lstcarAt?: string | null;
+  /** e.g. "02004성수0": direction, order, stations away (3 digits), destination, express flag. */
+  ordkey?: string | null;
+}
+
+/**
+ * How many stations away the train is. `ordkey` carries it for every row (checked against
+ * "[N]번째 전역" messages and the line maps); fall back to the arrival code and the message.
+ */
+export function subwayStopsAway(r: Pick<RawSubwayRow, "ordkey" | "arvlCd" | "arvlMsg2">): number | null {
+  if (r.arvlCd === "0" || r.arvlCd === "1") return 0;
+  const fromKey = r.ordkey?.match(/^\d{2}(\d{3})/);
+  if (fromKey) return Number(fromKey[1]);
+  if (r.arvlCd === "3" || r.arvlCd === "4" || r.arvlCd === "5") return 1;
+  const fromMsg = r.arvlMsg2.match(/\[(\d+)\]번째 전역/);
+  return fromMsg ? Number(fromMsg[1]) : null;
 }
 
 interface RawSubwayResponse {
@@ -102,6 +117,8 @@ export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[]
       etaSource: timing.source,
       status: timing.status,
       message: r.arvlMsg2,
+      stopsAway: subwayStopsAway(r),
+      at: r.arvlMsg3?.trim() || null,
       express: /급행|특급/.test(r.btrainSttus ?? "") || /\((급행|특급)\)/.test(r.trainLineNm),
       isLast: r.lstcarAt === "1",
       observedAt,

@@ -17,6 +17,7 @@ import { LineBadge } from "@/components/LineBadge";
 import { FavoriteToggle } from "@/components/FavoriteToggle";
 import { RouteChip, Tags, etaText } from "@/components/ArrivalBits";
 import { useToast } from "@/components/Toast";
+import { ApproachStrip } from "@/components/ApproachStrip";
 
 const STATIONS = stationsData as Station[];
 type Data = { arrivals: Arrival[]; stale: boolean; stopName?: string | null };
@@ -85,8 +86,9 @@ export function ArrivalDetail({ kind, id }: { kind: Favorite["kind"]; id: string
             {s.title && <h2 className="px-3 pb-1 pt-2 text-[15px] font-bold">{s.title}</h2>}
             <ul>
               {s.groups.map((g, j) => (
-                <motion.li key={g.key} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: j * 0.04 } }}>
+                <motion.li key={g.key} className="border-b border-line pb-2 last:border-0" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: { delay: j * 0.04 } }}>
                   <DetailRow g={g} elapsed={elapsed} chip={!s.title} />
+                  <ApproachStrip g={g} here={kind === "subway" ? name : "이 정류장"} elapsed={elapsed} />
                 </motion.li>
               ))}
             </ul>
