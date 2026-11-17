@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 곧와 app icon: a train dot sliding along a line into a station ring. Full-bleed so it also works as a maskable icon. -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="0%" r="90%">
+      <stop offset="0" stop-color="#2a1510"/>
+      <stop offset="0.55" stop-color="#0f1115"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(256 256) scale(1.2) translate(-256 -256)">
+  <!-- line -->
+  <rect x="96" y="248" width="320" height="16" rx="8" fill="#ff6a4d" opacity="0.22"/>
+  <!-- lit stretch -->
+  <rect x="226" y="246" width="164" height="20" rx="10" fill="#ff6a4d" filter="url(#glow)" opacity="0.9"/>
+  <rect x="226" y="248" width="164" height="16" rx="8" fill="#ff6a4d"/>
+  <!-- earlier stations -->
+  <circle cx="120" cy="256" r="14" fill="#0f1115" stroke="#ff6a4d" stroke-opacity="0.5" stroke-width="8"/>
+  <circle cx="176" cy="256" r="14" fill="#0f1115" stroke="#ff6a4d" stroke-opacity="0.5" stroke-width="8"/>
+  <!-- this station -->
+  <circle cx="390" cy="256" r="34" fill="#0f1115" stroke="#ff6a4d" stroke-width="14"/>
+  <!-- train -->
+  <circle cx="232" cy="256" r="44" fill="#ff6a4d" filter="url(#glow)" opacity="0.8"/>
+  <circle cx="232" cy="256" r="38" fill="#ff6a4d" stroke="#0f1115" stroke-width="8"/>
+  <circle cx="232" cy="256" r="12" fill="#0f1115"/>
+  </g>
+</svg>
