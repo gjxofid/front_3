@@ -214,7 +214,7 @@ function Hero({ g, elapsed, tier, here, pinned, onUnpin }: {
   const a = g.next[0];
   const left = liveEta(a, elapsed);
   // 0 → just appeared at the 3-minute mark, 1 → at the platform/stop
-  const progress = a.status === "arriving" || left === null ? 1 : 1 - Math.min(left, IMMINENT_SEC) / IMMINENT_SEC;
+  const progress = a.status === "arriving" || a.status === "arrived" || left === null ? 1 : 1 - Math.min(left, IMMINENT_SEC) / IMMINENT_SEC;
   return (
     <motion.div layout="position" className="mt-3 pb-3" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
       <div className="flex items-center gap-1.5 text-sm">
@@ -224,7 +224,7 @@ function Hero({ g, elapsed, tier, here, pinned, onUnpin }: {
           <RouteChip g={g} size="md" />
           <span className="truncate font-semibold">{g.direction}</span>
         </span>
-        <Tags a={a} />
+        <Tags a={a} elapsed={elapsed} />
         {pinned && <PinBadge onClick={onUnpin} />}
       </div>
       <div className="mt-1 flex items-end justify-between gap-3">
@@ -270,7 +270,7 @@ function GroupRow({ g, elapsed, emphasis, pinned, onTap }: {
         <RouteChip g={g} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{g.direction}</span>
       </span>
-      <Tags a={a} />
+      <Tags a={a} elapsed={elapsed} />
       {pinned && <Pin className="size-3.5 shrink-0 text-accent" aria-hidden />}
       <span className={`shrink-0 font-extrabold tabular-nums ${emphasis ? "text-[22px] text-soon" : "text-[16px]"}`}>{etaText(a, elapsed)}</span>
       {/* always reserve the column so the main times line up */}

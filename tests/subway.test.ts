@@ -44,8 +44,8 @@ describe("normalizeSubway with a real Gangnam response", () => {
     expect(t.etaSec).toBe(2 * 120 - 10);
   });
 
-  it("treats arvlCd 1 as arriving", () => {
-    expect(byNo("6").status).toBe("arriving");
+  it("treats arvlCd 1 (도착) as a confirmed arrival", () => {
+    expect(byNo("6").status).toBe("arrived");
     expect(byNo("6").etaSec).toBe(0);
   });
 

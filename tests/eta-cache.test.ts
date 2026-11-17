@@ -84,3 +84,16 @@ describe("createTtlCache", () => {
     expect((await cache.get("k", async () => 2)).value).toBe(2);
   });
 });
+
+import { formatEta as fmt, isExpectedArrival } from "@/lib/transit/eta";
+describe("arrival texts", () => {
+  it("says 도착 only when it is confirmed or the countdown ran out (then tagged 예상)", () => {
+    expect(fmt({ status: "arrived", etaSec: 0, etaSource: "estimated" })).toBe("도착");
+    expect(isExpectedArrival({ status: "arrived" }, 0)).toBe(false);
+    expect(fmt({ status: "approaching", etaSec: 0, etaSource: "exact" })).toBe("도착");
+    expect(isExpectedArrival({ status: "approaching" }, 0)).toBe(true);
+    expect(fmt({ status: "approaching", etaSec: 40, etaSource: "exact" })).toBe("곧 도착");
+    expect(fmt({ status: "arriving", etaSec: 15, etaSource: "estimated", message: "강남 진입" })).toBe("진입 중");
+    expect(fmt({ status: "arriving", etaSec: 50, etaSource: "exact", message: "곧 도착" })).toBe("곧 도착");
+  });
+});

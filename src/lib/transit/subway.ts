@@ -69,7 +69,7 @@ function rawTiming(r: RawSubwayRow): { sec: number | null; source: EtaSource; st
 
   if (code === "2") return null; // 출발: already leaving this station
   if (code === "0") return { sec: 15, source: "estimated", status: "arriving" }; // 진입
-  if (code === "1") return { sec: 0, source: "estimated", status: "arriving" };  // 도착
+  if (code === "1") return { sec: 0, source: "estimated", status: "arrived" };   // 도착
 
   if (given > 0) return { sec: given, source: "exact", status: "approaching" };
 
@@ -128,7 +128,7 @@ export function normalizeSubway(json: RawSubwayResponse, now: number, anchors?: 
     const lagSec = Math.max(0, Math.round((now - observedAt) / 1000));
 
     // A train shown as "arriving" in data that is over 90s old has most likely left.
-    if (timing.status === "arriving" && lagSec > 90) continue;
+    if ((timing.status === "arriving" || timing.status === "arrived") && lagSec > 90) continue;
 
     const etaSec = timing.sec === null ? null : Math.max(0, timing.sec - lagSec);
     const line = subwayLine(r.subwayId);
