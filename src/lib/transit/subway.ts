@@ -90,12 +90,20 @@ function rawTiming(r: RawSubwayRow): { sec: number | null; source: EtaSource; st
 }
 
 /**
- * barvlDt is biased differently per line, measured against real arrivals (docs/eta-accuracy.md):
- * 2호선 runs early (trains come later than it says: ×1.2 cut the error 49→33 s at rush hour and
- * 36→27 s at night); 5호선 runs late (×0.95: 30→25 s). Lines not measured yet are left as they are.
+ * barvlDt is biased differently per line, measured against real arrivals (docs/eta-accuracy.md).
+ * - 2호선 says trains come earlier than they do: ×1.2 (rush hour 49→33 s, night 36→27 s).
+ * - 5호선 says trains come about 75 s LATER than they do, the same amount whether 2 or 8 minutes
+ *   away, so a fixed offset fits and a factor doesn't (evening, 17 trains, arrival taken from the
+ *   train-position API: raw 72 s → offset 25 s; ×0.95 was 61 s). Far trains (8 min+) are off less.
+ *   Showing 5호선 trains earlier is also the safe side: you get to the platform in time.
+ * Lines not measured yet are left as they are.
  */
-export const ETA_FACTOR: Record<string, number> = { "1002": 1.2, "1005": 0.95 };
-export const etaFactor = (lineId: string) => ETA_FACTOR[lineId] ?? 1;
+const ADJUST: Record<string, (sec: number) => number> = {
+  "1002": (s) => s * 1.2,
+  "1005": (s) => (s < 480 ? Math.max(0, s - 75) : s - 35),
+};
+export const MEASURED_LINES = Object.keys(ADJUST);
+export const adjustEta = (lineId: string, sec: number) => Math.round(ADJUST[lineId]?.(sec) ?? sec);
 
 export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[] {
   const code = json.errorMessage?.code ?? json.code;
@@ -118,7 +126,7 @@ export function normalizeSubway(json: RawSubwayResponse, now: number): Arrival[]
     if ((timing.status === "arriving" || timing.status === "arrived") && lagSec > 90) continue;
 
     // counted from the fetch (the caller ages it by the cache age), not from recptnDt: see note 2
-    const etaSec = timing.sec === null || timing.source !== "exact" ? timing.sec : Math.round(timing.sec * etaFactor(r.subwayId));
+    const etaSec = timing.sec === null || timing.source !== "exact" ? timing.sec : adjustEta(r.subwayId, timing.sec);
     const line = subwayLine(r.subwayId);
     out.push({
       id: `${r.subwayId}-${r.btrainNo}-${r.updnLine}`,
