@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { etaFactor, normalizeSubway, parseKst, subwayStopsAway } from "@/lib/transit/subway";
+import { adjustEta, normalizeSubway, parseKst, subwayStopsAway } from "@/lib/transit/subway";
 import { cleanStationName } from "@/lib/transit/station";
 import { SourceError } from "@/lib/transit/types";
 
@@ -93,7 +93,7 @@ describe("normalizeSubway edge cases", () => {
   it("treats a recptnDt in the future (clock skew) as now", () => {
     // seen live: Sinbundang timestamps ~4 minutes ahead of real time
     const [a] = run(row({ barvlDt: "300", recptnDt: "2026-11-17 19:21:57" }));
-    expect(a.etaSec).toBe(Math.round(300 * etaFactor(a.lineId)));
+    expect(a.etaSec).toBe(adjustEta(a.lineId, 300));
     expect(a.observedAt).toBe(NOW);
   });
 

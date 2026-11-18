@@ -97,7 +97,8 @@ describe("cache", () => {
 });
 
 import rush from "./fixtures/balsan_gangnam_rush_20261118.json";
-import { ETA_FACTOR } from "@/lib/transit/subway";
+import { adjustEta } from "@/lib/transit/subway";
+import evening from "./fixtures/evening_positions_20261118.json";
 
 describe("per-line correction, checked on the rush-hour recording (발산·강남, 2026-11-18 07:40–08:42)", () => {
   type Poll = { station: string; fetchedAt: number; rows: Record<string, string>[] };
@@ -126,9 +127,41 @@ describe("per-line correction, checked on the rush-hour recording (발산·강�
     return { mae: errs.reduce((x, y) => x + y, 0) / errs.length, n: errs.length };
   };
 
-  it.each(Object.keys(ETA_FACTOR))("line %s: the correction lowers the error", (line) => {
+  // 2호선 is checked here; 5호선 below against the position API, which records arrivals 30–90 s
+  // earlier than this recording's 도착 codes (see docs/eta-accuracy.md, "두 API의 도착 시각 차이").
+  it.each(["1002"])("line %s: the correction lowers the error", (line) => {
     const before = mae(line, false), after = mae(line, true);
     expect(before.n).toBeGreaterThan(100);
     expect(after.mae).toBeLessThan(before.mae - 2);
+  });
+});
+
+describe("5호선 offset, checked against arrival times from the train-position API (evening 2026-11-18)", () => {
+  type Poll = { kind: "pos" | "arr"; key: string; fetchedAt: number; rows: Record<string, string>[] };
+  const polls = evening as Poll[];
+  const kst = (s: string) => Date.parse(s.replace(" ", "T") + "+09:00");
+  // first time the position API saw each 5호선 train at 발산 with status 1 (도착), else 0 (진입) + 15 s
+  const arrivedAt = new Map<string, number>();
+  for (const p of polls) if (p.kind === "pos") for (const r of p.rows) {
+    if (r.subwayId !== "1005" || r.statnNm !== "발산" || !["0", "1"].includes(r.trainSttus)) continue;
+    const t = Math.min(kst(r.recptnDt), p.fetchedAt) + (r.trainSttus === "0" ? 15_000 : 0);
+    if (!arrivedAt.has(r.trainNo) || t < arrivedAt.get(r.trainNo)!) arrivedAt.set(r.trainNo, t);
+  }
+  const err = (fn: (s: number) => number) => {
+    const e: number[] = [];
+    for (const p of polls) if (p.kind === "arr" && p.key === "발산") for (const r of p.rows) {
+      const truth = arrivedAt.get(r.btrainNo), b = Number(r.barvlDt);
+      if (r.subwayId !== "1005" || !truth || b <= 0 || truth <= p.fetchedAt || truth - p.fetchedAt > 900_000) continue;
+      e.push(Math.abs(p.fetchedAt + fn(b) * 1000 - truth) / 1000);
+    }
+    return { mae: e.reduce((a, x) => a + x, 0) / e.length, n: e.length };
+  };
+
+  it("the offset beats both the raw value and the old ×0.95", () => {
+    const raw = err((b) => b), old = err((b) => b * 0.95), now = err((b) => adjustEta("1005", b));
+    expect(raw.n).toBeGreaterThan(100);
+    expect(now.mae).toBeLessThan(35);            // measured ~25 s
+    expect(now.mae).toBeLessThan(old.mae - 20);  // ×0.95 was ~61 s
+    expect(now.mae).toBeLessThan(raw.mae - 30);  // raw was ~72 s
   });
 });
